@@ -1,0 +1,119 @@
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --color-navy: #1f3a5f;
+  --color-navy-hover: #162b47;
+  --color-navy-sidebar: #13263e;
+  --color-navy-sidebar-active: #1f3a5f;
+  --color-teal: #1d6f6a;
+  --color-teal-ink: #175c58;
+  --color-teal-soft: #e6f3f2;
+  --color-red: #8b2635;
+  --color-red-soft: #fae9ec;
+  --color-purple: #5b3fa0;
+  --color-purple-soft: #f1ecfa;
+  --color-amber: #8a5300;
+  --color-amber-soft: #fdf3e3;
+
+  --bg-canvas: #f5f7fa;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #eef2f6;
+  --bg-surface-hover: #f0f4f9;
+  --border-subtle: #d6dfe9;
+  --border-strong: #b8c6d8;
+
+  --text-primary: #102033;
+  --text-secondary: #43576f;
+  --text-muted: #5d7087;
+
+  --shadow-card: 0 1px 3px rgba(16, 32, 51, 0.06), 0 1px 2px rgba(16, 32, 51, 0.04);
+  --shadow-elevated: 0 10px 28px rgba(16, 32, 51, 0.14);
+
+  --focus-ring: 0 0 0 2px #ffffff, 0 0 0 4px #1f3a5f;
+}
+
+.dark {
+  --color-teal-ink: #6ee7df;
+  --color-teal-soft: rgba(29, 111, 106, 0.28);
+  --color-red-soft: rgba(139, 38, 53, 0.28);
+  --color-purple-soft: rgba(91, 63, 160, 0.28);
+  --color-amber-soft: rgba(180, 110, 10, 0.25);
+
+  --bg-canvas: #0c141f;
+  --bg-surface: #131f2f;
+  --bg-surface-muted: #1a293d;
+  --bg-surface-hover: #1e3047;
+  --border-subtle: #26384f;
+  --border-strong: #374f6d;
+
+  --text-primary: #eef3f8;
+  --text-secondary: #b4c3d5;
+  --text-muted: #8ea1b8;
+
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-elevated: 0 14px 36px rgba(0, 0, 0, 0.55);
+
+  --focus-ring: 0 0 0 2px #131f2f, 0 0 0 4px #6ca0dc;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  block-size: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.app-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  box-shadow: var(--shadow-card);
+}
+
+.app-sidebar {
+  inline-size: 240px;
+  min-inline-size: 240px;
+  background-color: var(--color-navy-sidebar);
+  border-inline-end: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.app-focus-ring:focus-visible,
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.sticky-table-container {
+  max-block-size: 560px;
+  overflow: auto;
+}
+
+.sticky-table-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 10;
+  background-color: var(--bg-surface-muted);
+}

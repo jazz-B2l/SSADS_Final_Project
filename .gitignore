@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node / Electron (Desktop App)
+node_modules/
+dist/
+dist-electron/
+
+# Flutter / Dart (Mobile App)
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Secrets, Keys & OS Artifacts
+.env
+*.key
+*.crt
+*.pem
+.DS_Store
+Thumbs.db
