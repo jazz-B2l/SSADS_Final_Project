@@ -6,8 +6,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { bankApi } from '../api/client';
-import { ApiError } from '../api/mock/mockApi';
+import { bankApi, ApiError } from '../api/client';
 import type { Employee } from '../api/types';
 import { useIdleLock } from '../hooks/useIdleLock';
 import { en } from '../i18n/en';

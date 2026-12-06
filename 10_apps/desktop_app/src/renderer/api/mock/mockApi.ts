@@ -308,6 +308,21 @@ export function createMockBankApi(): {
   }
 
   const api: BankApi = {
+    async register(payload: {
+      email: string;
+      password: string;
+      full_name: string;
+      role: 'customer' | 'staff';
+    }) {
+      return {
+        message: 'Account registered successfully',
+        actor_type: payload.role === 'customer' ? 'customer' : 'employee',
+        actor_id: 999,
+        email: payload.email,
+        role: payload.role === 'customer' ? 'customer' : 'teller',
+      };
+    },
+
     async login(email: string, password: string): Promise<AuthChallengeResponse> {
       const emailKey = email.trim().toLowerCase();
       checkNotLocked(emailKey);
@@ -707,6 +722,20 @@ export function createMockBankApi(): {
         transactions: filtered,
         employeeNames,
         counterpartMasked,
+      };
+    },
+
+    async transfer(
+      sessionToken: string,
+      payload: { from_account: number; to_account: number; amount: number; idempotency_key: string }
+    ) {
+      requirePermission(sessionToken, 'create_transaction');
+      return {
+        status: 'completed',
+        from_account: payload.from_account,
+        to_account: payload.to_account,
+        amount: payload.amount.toFixed(2),
+        idempotency_key: payload.idempotency_key,
       };
     },
 

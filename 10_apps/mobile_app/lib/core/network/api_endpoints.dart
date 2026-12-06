@@ -1,20 +1,12 @@
-/// Paths used by the customer application.
-///
-/// Confirmed by the backend rate limiter:
-/// - [login]
-/// - [refresh]
-///
-/// The customer resource paths match the existing banking service, but the
-/// FastAPI router that exposes them is not in this repository yet. Change only
-/// this file if the mounted paths differ.
+/// Paths relative to the Flask API base URL (`http://10.0.2.2:5002/api` or
+/// `http://127.0.0.1:5002/api`).
 abstract final class ApiEndpoints {
-  static const login = '/api/v1/auth/customer/login';
-  static const refresh = '/api/v1/auth/refresh';
-  static const profile = '/api/v1/customer/profile';
-  static const accounts = '/api/v1/customer/accounts';
-  static const transactions = '/api/v1/customer/transactions';
-  static const transfers = '/api/v1/customer/transfers';
+  static const login = '/login';
+  static const logout = '/logout';
+  static const profile = '/customer/profile';
+  static const accounts = '/accounts';
+  static const transactions = '/transactions';
+  static const transfers = '/transfer';
 
-  static String account(int accountId) =>
-      '/api/v1/customer/accounts/$accountId';
+  static String account(int accountId) => '/accounts/$accountId/transactions';
 }

@@ -202,6 +202,36 @@ export interface CreateTransactionResponse {
   deduplicated: boolean;
 }
 
+export interface TransferRequest {
+  from_account: number;
+  to_account: number;
+  amount: number;
+  idempotency_key: string;
+}
+
+export interface TransferResponse {
+  status: string;
+  from_account: number;
+  to_account: number;
+  amount: string;
+  idempotency_key: string;
+}
+
+export interface RegisterRequest {
+  email: string;
+  password: string;
+  full_name: string;
+  role: 'customer' | 'staff';
+}
+
+export interface RegisterResponse {
+  message: string;
+  actor_type: string;
+  actor_id: number;
+  email: string;
+  role: string;
+}
+
 export interface UpdateAccountStatusRequest {
   status: 'active' | 'frozen';
   reason: string;
@@ -264,6 +294,7 @@ export interface DashboardSummaryResponse {
 
 export interface BankApi {
   login(email: string, password: string): Promise<AuthChallengeResponse>;
+  register(payload: RegisterRequest): Promise<RegisterResponse>;
   verifyMfa(challengeToken: string, code: string): Promise<AuthSessionResponse>;
   verifyReauth(sessionToken: string, password: string): Promise<{ ok: true }>;
   logout(sessionToken: string): Promise<void>;
@@ -305,6 +336,10 @@ export interface BankApi {
     sessionToken: string,
     payload: CreateTransactionRequest
   ): Promise<CreateTransactionResponse>;
+  transfer(
+    sessionToken: string,
+    payload: TransferRequest
+  ): Promise<TransferResponse>;
   updateAccountStatus(
     sessionToken: string,
     accountId: string,

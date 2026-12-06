@@ -18,13 +18,30 @@ class AuthTokens {
   final int actorId;
 
   factory AuthTokens.fromJson(Map<String, dynamic> json) {
+    final tokenValue = json['token'] ?? json['access_token'];
+    if (tokenValue is! String || tokenValue.trim().isEmpty) {
+      throw const FormatException('Missing token.');
+    }
+    final rawActorType = json['actor_type'] ?? json['role'];
+    final actorType = rawActorType is String && rawActorType.trim().isNotEmpty
+        ? rawActorType.trim()
+        : 'customer';
+    final rawExpires = json['expires_in'];
+    final expiresIn = rawExpires is int
+        ? rawExpires
+        : (rawExpires is num ? rawExpires.toInt() : 3600);
+    final rawActorId = json['actor_id'];
+    final actorId = rawActorId is int
+        ? rawActorId
+        : (rawActorId is num ? rawActorId.toInt() : 0);
+
     return AuthTokens(
-      accessToken: readString(json, 'access_token'),
+      accessToken: tokenValue.trim(),
       refreshToken: json['refresh_token'] as String?,
-      tokenType: json['token_type'] as String? ?? 'bearer',
-      expiresIn: readInt(json, 'expires_in'),
-      actorType: readString(json, 'actor_type'),
-      actorId: readInt(json, 'actor_id'),
+      tokenType: json['token_type'] as String? ?? 'Bearer',
+      expiresIn: expiresIn,
+      actorType: actorType,
+      actorId: actorId,
     );
   }
 }

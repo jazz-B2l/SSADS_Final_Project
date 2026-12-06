@@ -22,10 +22,34 @@ GRANT USAGE ON SCHEMA audit TO auditor_role, anchor_service, dba_role;
 
 -- 4. Grant Table Permissions
 
--- api_auth: Only handles login checks
-GRANT SELECT, UPDATE ON bank.customer_credentials TO api_auth;
-GRANT SELECT, UPDATE ON bank.employee_credentials TO api_auth;
+-- api_auth: Handles login checks and new account registration
+GRANT USAGE ON SCHEMA public TO api_auth;
+GRANT SELECT (customer_id, first_name, last_name, email, status),
+      INSERT (first_name, last_name, email) ON bank.customers TO api_auth;
+GRANT SELECT (employee_id, full_name, email, job_role, is_active),
+      INSERT (full_name, email, job_role, department) ON bank.employees TO api_auth;
+GRANT SELECT, INSERT, UPDATE ON bank.customer_credentials TO api_auth;
+GRANT SELECT, INSERT, UPDATE ON bank.employee_credentials TO api_auth;
 GRANT INSERT ON bank.login_events TO api_auth;
+GRANT USAGE, SELECT ON SEQUENCE bank.customers_customer_id_seq, bank.employees_employee_id_seq TO api_auth;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'bank' AND tablename = 'customers' AND policyname = 'customers_auth'
+    ) THEN
+        CREATE POLICY customers_auth ON bank.customers
+            FOR SELECT TO api_auth USING (true);
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'bank' AND tablename = 'customers' AND policyname = 'customers_auth_insert'
+    ) THEN
+        CREATE POLICY customers_auth_insert ON bank.customers
+            FOR INSERT TO api_auth WITH CHECK (true);
+    END IF;
+END $$;
 
 -- api_customer: Can only read basic data (RLS restricts WHICH rows they see)
 GRANT SELECT ON bank.customers TO api_customer;

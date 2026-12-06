@@ -11,6 +11,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { ForbiddenPage } from './pages/ForbiddenPage';
 import { LedgerIntegrityPage } from './pages/LedgerIntegrityPage';
 import { LoginPage } from './pages/LoginPage';
+import { SignUpPage } from './pages/SignUpPage';
 import { MonitoringPage } from './pages/MonitoringPage';
 import { NewTransactionPage } from './pages/NewTransactionPage';
 import { PlaybookPage } from './pages/PlaybookPage';
@@ -44,6 +45,7 @@ export function App() {
           <HashRouter>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/signup" element={<SignUpPage />} />
               <Route
                 path="/"
                 element={

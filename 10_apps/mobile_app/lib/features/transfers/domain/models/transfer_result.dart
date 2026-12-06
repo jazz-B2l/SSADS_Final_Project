@@ -21,16 +21,35 @@ class TransferResult {
   final String sourceBalance;
   final bool replayed;
 
-  factory TransferResult.fromJson(Map<String, dynamic> json) {
+  factory TransferResult.fromJson(
+    Map<String, dynamic> json, {
+    String? fallbackSourceAccount,
+    String? fallbackDestinationAccount,
+  }) {
+    final outIdRaw = json['transfer_out_id'];
+    final inIdRaw = json['transfer_in_id'];
+    final sourceRaw = json['source_account_number'] ?? json['from_account'];
+    final destRaw = json['destination_account_number'] ?? json['to_account'];
+    final sourceBalRaw = json['source_balance'];
+    final currencyRaw = json['currency'];
+
     return TransferResult(
-      transferOutId: readInt(json, 'transfer_out_id'),
-      transferInId: readInt(json, 'transfer_in_id'),
-      sourceAccountNumber: readString(json, 'source_account_number'),
-      destinationAccountNumber: readString(json, 'destination_account_number'),
+      transferOutId: outIdRaw is int ? outIdRaw : int.tryParse('$outIdRaw') ?? 0,
+      transferInId: inIdRaw is int ? inIdRaw : int.tryParse('$inIdRaw') ?? 0,
+      sourceAccountNumber: sourceRaw != null && '$sourceRaw'.trim().isNotEmpty
+          ? '$sourceRaw'.trim()
+          : (fallbackSourceAccount ?? ''),
+      destinationAccountNumber: destRaw != null && '$destRaw'.trim().isNotEmpty
+          ? '$destRaw'.trim()
+          : (fallbackDestinationAccount ?? ''),
       amount: readAmount(json, 'amount'),
-      currency: readString(json, 'currency').toUpperCase(),
-      sourceBalance: readAmount(json, 'source_balance'),
-      replayed: readBool(json, 'replayed'),
+      currency: currencyRaw is String && currencyRaw.trim().isNotEmpty
+          ? currencyRaw.trim().toUpperCase()
+          : 'DZD',
+      sourceBalance: sourceBalRaw != null && '$sourceBalRaw'.trim().isNotEmpty
+          ? readAmount(json, 'source_balance')
+          : '0.00',
+      replayed: json['replayed'] == true,
     );
   }
 }

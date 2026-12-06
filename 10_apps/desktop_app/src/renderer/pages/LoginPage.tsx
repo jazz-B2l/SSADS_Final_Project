@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Landmark, ShieldAlert, Lock, KeyRound, Clock } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { CheckCircle2, Landmark, ShieldAlert, Lock, KeyRound, Clock } from 'lucide-react';
 import { z } from 'zod';
 import { useAuth } from '../auth/AuthContext';
 import { EnvironmentBanner } from '../components/AppShell';
@@ -16,6 +16,9 @@ const mfaSchema = z.string().trim().regex(/^\d{6}$/, en.auth.validation.mfaDigit
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const registeredMessage =
+    (location.state as { registeredMessage?: string } | null)?.registeredMessage ?? null;
   const {
     isAuthenticated,
     hasPendingMfa,
@@ -119,6 +122,16 @@ export function LoginPage() {
             <p className="mt-1 text-xs text-[var(--text-secondary)]">{en.app.subtitle}</p>
           </div>
 
+          {registeredMessage && (
+            <div
+              role="status"
+              className="app-card flex items-start gap-2.5 border-[var(--color-teal)]/45 bg-[var(--color-teal-soft)] p-3.5 text-xs font-medium text-[var(--color-teal)]"
+            >
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{registeredMessage}</span>
+            </div>
+          )}
+
           {sessionExpired && (
             <div
               role="alert"
@@ -219,6 +232,16 @@ export function LoginPage() {
                 >
                   {submitting ? 'Authenticating...' : en.auth.continueButton}
                 </button>
+
+                <div className="pt-1 text-center text-xs text-[var(--text-secondary)]">
+                  Need an account?{' '}
+                  <Link
+                    to="/signup"
+                    className="font-semibold text-[var(--color-navy)] underline hover:opacity-80 dark:text-[#9EC4F5]"
+                  >
+                    Sign Up
+                  </Link>
+                </div>
               </form>
             ) : (
               <form onSubmit={(e) => void handleMfaSubmit(e)} className="space-y-4" noValidate>

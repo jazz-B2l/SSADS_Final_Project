@@ -112,9 +112,9 @@ abstract final class ErrorMapper {
 
   static String _detail(Object? data, String fallback) {
     if (data is Map) {
-      final detail = data['detail'];
-      if (detail is String && _isSafe(detail)) {
-        return detail.trim();
+      final raw = data['error'] ?? data['detail'] ?? data['message'];
+      if (raw is String && _isSafe(raw)) {
+        return raw.trim();
       }
     }
     return fallback;
