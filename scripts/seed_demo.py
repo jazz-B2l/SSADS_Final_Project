@@ -171,12 +171,17 @@ async def seed(dsn: str, pii_key: str) -> None:
 
 
 def main() -> None:
+    from apply_schema import replace_database
+    from sql_script import load_dotenv
+
+    load_dotenv(ROOT / ".env")
     admin = os.environ.get("SSADS_ADMIN_DATABASE_URL")
     pii_key = os.environ.get("PII_KEY")
     database = os.environ.get("SSADS_SEED_DATABASE", "ssads_secure")
     if not admin or not pii_key:
-        raise SystemExit("SSADS_ADMIN_DATABASE_URL and PII_KEY are required")
-    from apply_schema import replace_database
+        raise SystemExit(
+            "SSADS_ADMIN_DATABASE_URL and PII_KEY are required (copy .env.example to .env and set them)."
+        )
 
     dsn = replace_database(admin, database)
     asyncio.run(seed(dsn, pii_key))

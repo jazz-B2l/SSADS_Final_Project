@@ -106,18 +106,16 @@ flowchart LR
 
 ## Slide 9: Deployment Commands & Pending Host Checks
 
-- **Database & Seed Bootstrap (requires local `postgres` superuser password in `.env`):**
+- **Database & Seed Bootstrap (copy `.env.example` to `.env` and set DB passwords / `JWT_SECRET` / `PII_KEY`):**
   ```powershell
-  .\10_apps\backend_api\.venv\Scripts\python.exe scripts\apply_schema.py
+  .\10_apps\backend_api\.venv\Scripts\python.exe scripts\apply_schema.py --target secure --database ssads_secure
   .\10_apps\backend_api\.venv\Scripts\python.exe scripts\seed_demo.py
   psql -U postgres -d ssads_secure -f 09_assessment\final_db_audit.sql
   ```
 - **Run Canonical Stack:**
   ```powershell
   # Terminal 1 — FastAPI Backend (:8000)
-  Push-Location 10_apps\backend_api
-  .\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000
-  Pop-Location
+  .\10_apps\backend_api\.venv\Scripts\uvicorn.exe app.main:app --app-dir 10_apps\backend_api --host 127.0.0.1 --port 8000
 
   # Terminal 2 — Standalone Auditor Dashboard (:5003)
   .\10_apps\backend_api\.venv\Scripts\python.exe 10_apps\backend_api\dashboard.py

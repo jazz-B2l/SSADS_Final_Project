@@ -11,7 +11,7 @@ from urllib.parse import urlparse, urlunparse
 
 import asyncpg
 
-from sql_script import load_statements
+from sql_script import load_dotenv, load_statements
 
 ROOT = Path(__file__).resolve().parents[1]
 SECURE_FILES = [
@@ -122,27 +122,33 @@ async def apply(target: str, admin_url: str, database: str, replace: bool) -> No
 
 
 def main() -> None:
+    load_dotenv(ROOT / ".env")
     parser = argparse.ArgumentParser(description="Apply SSADS SQL scripts")
-    parser.add_argument("--target", choices=("secure", "baseline"), required=True)
-    parser.add_argument("--database", required=True)
+    parser.add_argument("--target", choices=("secure", "baseline"), default="secure")
+    parser.add_argument("--database", default=None)
     parser.add_argument("--admin-url", default=os.environ.get("SSADS_ADMIN_DATABASE_URL"))
     parser.add_argument("--replace", action="store_true")
     parser.add_argument("--api-password", default=os.environ.get("API_DB_PASSWORD"))
     parser.add_argument("--baseline-password", default=os.environ.get("BASELINE_DB_PASSWORD"))
     parser.add_argument("--lock-connect", action="store_true")
     args = parser.parse_args()
+    database = args.database or ("ssads_secure" if args.target == "secure" else "ssads_baseline")
     if not args.admin_url:
-        raise SystemExit("SSADS_ADMIN_DATABASE_URL is required")
+        raise SystemExit(
+            "SSADS_ADMIN_DATABASE_URL is required (copy .env.example to .env or pass --admin-url)."
+        )
 
     async def run() -> None:
-        await apply(args.target, args.admin_url, args.database, args.replace)
+        await apply(args.target, args.admin_url, database, args.replace)
         if args.target == "secure":
             if not args.api_password:
-                raise SystemExit("API_DB_PASSWORD is required")
+                raise SystemExit("API_DB_PASSWORD is required (set it in .env or pass --api-password).")
             await set_role_password(args.admin_url, "api_login", args.api_password)
         else:
             if not args.baseline_password:
-                raise SystemExit("BASELINE_DB_PASSWORD is required")
+                raise SystemExit(
+                    "BASELINE_DB_PASSWORD is required (set it in .env or pass --baseline-password)."
+                )
             await set_role_password(args.admin_url, "baseline_app", args.baseline_password)
         if args.lock_connect:
             await lock_database_access(args.admin_url)

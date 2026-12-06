@@ -1,8 +1,18 @@
 import html
 import os
+from pathlib import Path
 
 from flask import Flask, request
 import psycopg2
+
+for _raw in (Path(__file__).resolve().parents[1] / ".env").read_text(encoding="utf-8").splitlines() if (Path(__file__).resolve().parents[1] / ".env").is_file() else ():
+    _line = _raw.strip()
+    if _line and not _line.startswith("#") and "=" in _line:
+        _k, _v = _line.split("=", 1)
+        _v = _v.strip()
+        if len(_v) >= 2 and _v[0] == _v[-1] and _v[0] in {"'", '"'}:
+            _v = _v[1:-1]
+        os.environ.setdefault(_k.strip(), _v)
 
 app = Flask(__name__)
 
