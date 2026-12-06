@@ -98,7 +98,8 @@ flowchart LR
   - `vulnerable_app.py` (`:5000`, `LAB_ACK` guarded) proves how string concatenation + raw errors expose tables.
   - `secure_app.py` (`:5001`) proves `api_login` + `SET LOCAL ROLE api_staff` + parameterized `staff_search_customers` stops injection cleanly.
 - **Verified Automated Suites (Latest Observed Runs):**
-  - **FastAPI Contract & Unit Tests (`pytest -m "not integration"`):** **13 passed**, `1` PostgreSQL integration test deselected cleanly without DB credentials.
+  - **FastAPI Contract, Unit & Live PostgreSQL Integration Tests:** **13 passed** (`-m "not integration"`) against default config and **14 / 14 passed** (including `test_postgres_integration.py`) against live PostgreSQL (`ssads_test`).
+  - **Live `ssads_secure` + Mobile HTTP Verification:** `final_db_audit.sql` + `verify_tx_chain()` (`0` broken rows, `0` PII/credential grants, `11` RLS tables, `api_login` `NOINHERIT`) and `11` live Mobile HTTP flows (`:8000` -> login, MFA, RLS, replay, refresh, logout) passed; mutating SignUp + `250.00 DZD` transfer verified on `ssads_test`.
   - **Security Pentest Suite ([run_pentest.py](file:///E:/study/SSADS_Final_Project/09_assessment/run_pentest.py) `--in-process`):** **8 / 8 scenarios SECURE** (No-JWT `401`, cross-actor `403`, DBA signup `422`, mass-assignment `422`, SQLi `leak=False`, strict CORS + security headers, JWT `alg:none` & logout revocation `401`, auth rate limit `429`).
   - **Desktop App (`10_apps/desktop_app`):** Main & renderer `tsc` + Vite bundle succeeded; Vitest passed **5 test files / 23 tests**.
 
@@ -123,4 +124,4 @@ flowchart LR
   # Terminal 3 — Electron Desktop App
   npm --prefix 10_apps\desktop_app run dev
   ```
-- **Host Pending Items (Explicit Scope):** Live DB SQL execution (`apply_schema.py`, `final_db_audit.sql`, `pytest -m integration`) pending local PostgreSQL credentials; Flutter CLI (`flutter analyze`, `flutter test`) pending an environment with Flutter SDK installed.
+- **Host Pending Item (Explicit Scope):** Flutter CLI (`flutter analyze`, `flutter test`) and interactive device/emulator UI testing remain pending on a machine with Flutter SDK installed.

@@ -85,7 +85,7 @@ The FastAPI service (`app/main.py`) exposes four versioned functional router gro
 
 | Router Prefix | Key Endpoints | Access Policy & DB Role |
 | :--- | :--- | :--- |
-| `/health` | `GET /health` | Unauthenticated readiness probe (executes `SELECT 1`) |
+| `/health` | `GET /health`, `GET /api/v1/health` | Unauthenticated liveness probes |
 | `/api/v1/auth` | `POST /customer/login`, `/employee/login`, `/employee/login-challenge`, `/employee/verify-mfa`, `/register`, `/reauth`, `/refresh`, `/logout`, `GET /me` | `api_auth` inside `transaction_scope`; sliding-window `RateLimitMiddleware` (`AUTH_RATE_LIMIT=10/60s`); DBA self-registration blocked in both Pydantic `Literal` and PostgreSQL (`bank.auth_register_employee`) |
 | `/api/v1/customer` | `GET /profile`, `/accounts`, `/accounts/{account_id}`, `/transactions`, `POST /transfers` | Requires `actor_type == "customer"`; verifies active status; switches to `api_customer` + sets `app.customer_id` |
 | `/api/v1/staff` | `GET /dashboard-summary`, `/customers`, `/customers/directory`, `/customers/{id}`, `/customers/{id}/detail`, `/customers/{id}/accounts`, `/accounts`, `/accounts/{id}/transactions`, `/accounts/{id}/ledger`, `POST /customers/{id}/pii/reveal`, `POST /accounts/{id}/status`, `POST /transfers`, `POST /access-events` | Requires active non-DBA employee; enforces route-level roles (`manager` only for `/pii/reveal`, `staff_call` for `customer_service`/`teller`/`manager`) and switches to `api_staff` |
@@ -119,10 +119,10 @@ The FastAPI service (`app/main.py`) exposes four versioned functional router gro
 
 | ID | Vulnerability | Severity | Control / Proof in Codebase | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **VULN-01** | **Excessive Database Privileges & Tenant Cross-Read** | **Critical** | `api_login` (`NOINHERIT`, zero table grants) + per-transaction `SET LOCAL ROLE` (`transaction_context.py`) + PostgreSQL RLS (`customers_self`, `accounts_self`, `tx_self`) + `final_db_audit.sql` least-privilege checks. | **Mitigated** (SQL execution pending local DB password) |
-| **VULN-02** | **Plaintext PII, Weak Passwords & Secret Leakage in Audit Logs** | **Critical** | Argon2id (`19 MiB`, OWASP profile) + `pyotp` MFA + `bank.seal_text()`/`hmac_text()` (`pgcrypto` revoked from `PUBLIC`) + redacted `audit.log_change()` triggers + `RedactingLogInterceptor`. | **Mitigated** |
-| **VULN-03** | **SQL Injection & Verbose DB Error Leakage** | **Critical** | Bound SQLAlchemy Core `:param` queries everywhere + `ESCAPE '\'` in `staff_search_customers` + sanitized JSON error handlers (`install_error_handlers`); verified by `run_pentest.py` (`leak=False`). | **Mitigated & Verified (In-Process)** |
-| **VULN-04** | **Insider / Malicious DBA Ledger Modification** | **High** | Append-only triggers (`block_change()`) + Level 1 SHA-256 chain (`trg_tx_chain` / `verify_tx_chain()`) + Level 2 Merkle roots (`compute_merkle_root()`, `verify_root()`) + `05_tamper_test.sql`. | **Mitigated** |
+| **VULN-01** | **Excessive Database Privileges & Tenant Cross-Read** | **Critical** | `api_login` (`NOINHERIT`, zero table grants) + per-transaction `SET LOCAL ROLE` (`transaction_context.py`) + PostgreSQL RLS (`customers_self`, `accounts_self`, `tx_self`) + live `ssads_secure` `final_db_audit.sql` proof (`0` direct PII/credential/audit grants, all `10` `has_table_privilege` checks `FALSE`, cross-tenant `/accounts/3` returns `404`). | **Mitigated & Verified (Live DB)** |
+| **VULN-02** | **Plaintext PII, Weak Passwords & Secret Leakage in Audit Logs** | **Critical** | Argon2id (`19 MiB`, OWASP profile) + `pyotp` MFA (verified live with TOTP + repaired 16-char synthetic secrets) + `bank.seal_text()`/`hmac_text()` (`pgcrypto` revoked from `PUBLIC`) + redacted `audit.log_change()` triggers + `RedactingLogInterceptor`. | **Mitigated & Verified (Live DB)** |
+| **VULN-03** | **SQL Injection & Verbose DB Error Leakage** | **Critical** | Bound SQLAlchemy Core `:param` queries everywhere + `ESCAPE '\'` in `staff_search_customers` + sanitized JSON error handlers (`install_error_handlers`); verified in `run_pentest.py` (`leak=False`) and `test_postgres_integration.py`. | **Mitigated & Verified** |
+| **VULN-04** | **Insider / Malicious DBA Ledger Modification** | **High** | Append-only triggers (`block_change()`, all `19` triggers `ENABLED` in `ssads_secure`) + Level 1 SHA-256 chain (`trg_tx_chain` / `verify_tx_chain()`, `0` broken rows live) + Level 2 Merkle roots (`compute_merkle_root()`, `verify_root()`) + `05_tamper_test.sql`. | **Mitigated & Verified (Live DB)** |
 | **VULN-05** | **Broken Auth, Mass Assignment, Weak CORS & Brute Force** | **High** | HS256 JWT (`exp`/`nbf`/`iss`/`aud`/`jti` + revocation), single-use 5-min MFA challenge, `ConfigDict(extra='forbid')` (`422`), strict CORS origin allowlist, and `RateLimitMiddleware` (`429`); verified by `pytest` + `run_pentest.py`. | **Mitigated & Verified (In-Process)** |
 | **VULN-06** | **Privileged Self-Registration (`dba` Escalation)** | **Critical** | `RegisterRequest.job_role` Pydantic `Literal` excludes `dba`, and PostgreSQL `bank.auth_register_employee` rejects `dba`; verified in `run_pentest.py` (`HTTP 422`). | **Mitigated & Verified (In-Process)** |
 | **VULN-07** | **Legacy Flask `:5002` / FastAPI `:8000` Client Divergence** | **High** | Desktop (`client.ts`) and Mobile (`api_endpoints.dart`, `SignUpScreen`, `AuthInterceptor`, `ErrorMapper`) unified onto canonical FastAPI `/api/v1/*` contracts; Electron build (`vite`) & Vitest (`23 tests`) pass. | **Mitigated & Integrated** |
@@ -131,11 +131,16 @@ The FastAPI service (`app/main.py`) exposes four versioned functional router gro
 
 ## 7. Security Verification & Observed Test Evidence
 
-### 7.1 Automated Backend & Pentest Results (Latest Verified Run)
+### 7.1 Automated Backend, Pentest & Live PostgreSQL Results
 
 - **Backend Unit & API Contract Suite** (`10_apps\backend_api\.venv\Scripts\pytest.exe 10_apps\backend_api\tests -v -m "not integration" -c 10_apps\backend_api\pytest.ini`):
-  - **Result:** **13 passed, 1 deselected** (`integration` PostgreSQL test deselected because no live DB superuser password was supplied in this environment).
-  - Covers `/health`, OpenAPI/headers, wildcard CORS rejection, customer login & rate limiting (`429`), employee 2FA challenge/verify/register/reauth/logout revocation, refresh token rotation, cross-actor `403` isolation, `alg:none` & expiry rejection, staff masked workflows, audit routes, and `seed_demo` DOB handling.
+  - **Result:** **13 passed, 1 deselected** (`integration` PostgreSQL test deselected cleanly under default `ssads_secure` configuration).
+- **Full Backend Integration Suite Against Live PostgreSQL (`ssads_test`)** (`pytest -v` including `test_postgres_integration.py`):
+  - **Result:** **14 / 14 passed** (verifying real PostgreSQL authentication, RLS customer isolation, same-account & over-balance error mapping, atomic transfers + idempotent replay `replayed=True`, employee `403` isolation, and `audit.verify_tx_chain() == []`).
+- **Live PostgreSQL (`ssads_secure`) & Mobile HTTP (`:8000`) End-to-End Verification**:
+  - Audited `ssads_secure` via [final_db_audit.sql](file:///E:/study/SSADS_Final_Project/09_assessment/final_db_audit.sql) & `audit.verify_tx_chain()`: `api_login` verified `NOINHERIT`/`NOBYPASSRLS`, `11` tables RLS-enabled (`10` policies active), `0` direct PII/credential/audit grants, all `19` non-internal triggers `ENABLED`, all `10` `has_table_privilege` checks `FALSE`, and `0` broken hash-chain rows.
+  - Verified live HTTP Mobile API contracts against `uvicorn` (`127.0.0.1:8000`) backed by `ssads_secure`: `/health` (`200`), CORS preflight (`http://10.0.2.2:8000`), customer login & MFA enforcement (`LABLEILAMFAAAAAA`), `/customer/profile`, RLS `/customer/accounts` (`404` on cross-tenant account `3`), `/customer/transactions`, idempotent transfer replay (`replayed=True` on `DEMO_TRANSFER_KEY`), refresh rotation & single-use replay rejection (`401`), `/logout` JTI revocation (`401`), and employee-on-mobile rejection (`401`).
+  - Verified mutating customer self-registration (`POST /api/v1/auth/register` -> auto-created `4000...` checking account), duplicate registration conflict (`409`), funded `250.00 DZD` transfer + idempotent retry, and recipient ledger sync on disposable `ssads_test` before clean teardown.
 - **Pentest / Security Regression Script** (`10_apps\backend_api\.venv\Scripts\python.exe 09_assessment\run_pentest.py --in-process`):
   - **Result:** **8 / 8 scenarios SECURE** (Overall Assessment: **SECURE**):
     1. Unauthorized Access (No JWT) -> HTTP `401, 401, 401` (**SECURE**)
@@ -149,10 +154,9 @@ The FastAPI service (`app/main.py`) exposes four versioned functional router gro
 - **Electron Desktop Build & Unit Tests** (`10_apps\desktop_app`: `npm run build` + `npm test`):
   - **Result:** Main & renderer TypeScript checks (`tsc`) and Vite production bundle succeeded (`exit 0`); Vitest passed **5 test files / 23 tests** (`permissions`, `masking`, `httpClient`, `authAndAudit`, `idempotency`).
 
-### 7.2 Environment-Dependent Checks Pending Target Host Execution
+### 7.2 Environment-Dependent Checks Remaining for Target Device
 
-1. **Live PostgreSQL 16 Bootstrap & Integration Tests**: PostgreSQL 16 is present locally (`port 5432`), while live execution of `scripts/apply_schema.py`, `scripts/seed_demo.py`, `09_assessment/final_db_audit.sql`, `03_rbac/04_test_access.sql`, and `pytest -m integration` requires supplying the local PostgreSQL superuser credentials in `.env` and running against `ssads_secure`.
-2. **Flutter Analyzer & Widget Tests**: Flutter/Dart SDK is not installed on this workstation, so `flutter analyze` and `flutter test` (covering `test/features/mobile_integration_test.dart`, `auth_test.dart`, `banking_and_transfers_test.dart`, and `security_and_config_test.dart`) remain to be executed on a machine with Flutter installed.
+- **Flutter Analyzer & Widget Tests**: Flutter/Dart SDK is not installed on this workstation, so `flutter analyze` and `flutter test` (covering `test/features/mobile_integration_test.dart`, `auth_test.dart`, `banking_and_transfers_test.dart`, and `security_and_config_test.dart`) and interactive UI execution on an Android Emulator/device remain to be run on a machine with Flutter SDK installed.
 
 ---
 

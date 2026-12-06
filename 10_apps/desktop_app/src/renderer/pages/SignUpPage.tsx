@@ -14,7 +14,6 @@ const signUpSchema = z.object({
     .string()
     .min(8, 'Password must be at least 8 characters.')
     .max(256, 'Password must be 256 characters or fewer.'),
-  role: z.enum(['customer', 'staff']),
   jobRole: z.enum(['teller', 'customer_service', 'manager', 'auditor']),
 });
 
@@ -24,7 +23,6 @@ export function SignUpPage() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<'customer' | 'staff'>('staff');
   const [jobRole, setJobRole] = useState<JobRole>('teller');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -33,7 +31,7 @@ export function SignUpPage() {
     e.preventDefault();
     if (submitting) return;
 
-    const parsed = signUpSchema.safeParse({ fullName, email, password, role, jobRole });
+    const parsed = signUpSchema.safeParse({ fullName, email, password, jobRole });
     if (!parsed.success) {
       setErrorMessage(parsed.error.issues[0]?.message ?? 'Please review your registration details.');
       return;
@@ -46,8 +44,8 @@ export function SignUpPage() {
         full_name: parsed.data.fullName,
         email: parsed.data.email,
         password: parsed.data.password,
-        role: parsed.data.role,
-        job_role: parsed.data.role === 'staff' ? parsed.data.jobRole : undefined,
+        role: 'staff',
+        job_role: parsed.data.jobRole,
       });
       setPassword('');
       const totpNote = res.totp_secret ? ` 2FA Secret: ${res.totp_secret}.` : '';
@@ -82,7 +80,7 @@ export function SignUpPage() {
               {en.app.title}
             </h1>
             <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Create a new synthetic account in ssads_secure
+              Create a synthetic staff account in ssads_secure
             </p>
           </div>
 
@@ -91,7 +89,7 @@ export function SignUpPage() {
               <div className="flex items-center gap-2">
                 <UserPlus className="h-4 w-4 text-[var(--color-teal)]" aria-hidden="true" />
                 <h2 className="text-base font-semibold text-[var(--text-primary)]">
-                  Create Account
+                  Create Staff Account
                 </h2>
               </div>
 
@@ -164,45 +162,27 @@ export function SignUpPage() {
 
               <div>
                 <label
-                  htmlFor="signup-role"
+                  htmlFor="signup-job-role"
                   className="block text-xs font-semibold text-[var(--text-secondary)]"
                 >
-                  Account Role
+                  Staff Role
                 </label>
                 <select
-                  id="signup-role"
-                  value={role}
-                  onChange={(e) => setRole(e.target.value as 'customer' | 'staff')}
+                  id="signup-job-role"
+                  value={jobRole}
+                  onChange={(e) => setJobRole(e.target.value as JobRole)}
                   disabled={submitting}
                   className="mt-1.5 w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] disabled:opacity-50"
                 >
-                  <option value="staff">Staff</option>
-                  <option value="customer">Customer</option>
+                  <option value="teller">Teller</option>
+                  <option value="customer_service">Customer Service</option>
+                  <option value="manager">Manager</option>
+                  <option value="auditor">Auditor</option>
                 </select>
+                <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
+                  Customer accounts sign up and log in using the Mobile App.
+                </p>
               </div>
-
-              {role === 'staff' && (
-                <div>
-                  <label
-                    htmlFor="signup-job-role"
-                    className="block text-xs font-semibold text-[var(--text-secondary)]"
-                  >
-                    Staff Job Role
-                  </label>
-                  <select
-                    id="signup-job-role"
-                    value={jobRole}
-                    onChange={(e) => setJobRole(e.target.value as JobRole)}
-                    disabled={submitting}
-                    className="mt-1.5 w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] disabled:opacity-50"
-                  >
-                    <option value="teller">Teller</option>
-                    <option value="customer_service">Customer Service</option>
-                    <option value="manager">Manager</option>
-                    <option value="auditor">Auditor</option>
-                  </select>
-                </div>
-              )}
 
               <button
                 type="submit"

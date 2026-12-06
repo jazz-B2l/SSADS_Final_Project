@@ -94,12 +94,16 @@ async def set_role_password(admin_url: str, role: str, password: str) -> None:
 async def lock_database_access(admin_url: str) -> None:
     conn = await asyncpg.connect(admin_url)
     try:
-        await conn.execute("REVOKE CONNECT ON DATABASE ssads_secure FROM PUBLIC")
-        await conn.execute("REVOKE CONNECT ON DATABASE ssads_test FROM PUBLIC")
-        await conn.execute("REVOKE CONNECT ON DATABASE ssads_baseline FROM PUBLIC")
-        await conn.execute("GRANT CONNECT ON DATABASE ssads_secure TO api_login")
-        await conn.execute("GRANT CONNECT ON DATABASE ssads_test TO api_login")
-        await conn.execute("GRANT CONNECT ON DATABASE ssads_baseline TO baseline_app")
+        for db_name, role_name in (
+            ("ssads_secure", "api_login"),
+            ("ssads_test", "api_login"),
+            ("ssads_baseline", "baseline_app"),
+        ):
+            exists = await conn.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", db_name)
+            role_exists = await conn.fetchval("SELECT 1 FROM pg_roles WHERE rolname = $1", role_name)
+            if exists and role_exists:
+                await conn.execute(f"REVOKE CONNECT ON DATABASE {db_name} FROM PUBLIC")
+                await conn.execute(f"GRANT CONNECT ON DATABASE {db_name} TO {role_name}")
         print("restricted CONNECT privileges")
     finally:
         await conn.close()

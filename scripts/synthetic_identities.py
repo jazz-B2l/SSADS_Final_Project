@@ -43,7 +43,7 @@ CUSTOMERS = [
         "national_id": "100000000000000003",
         "address": "12 Lotissement Est, Constantine",
         "dob": "1996-07-21",
-        "totp": "LABLEILAMFAAAAAAA",
+        "totp": "LABLEILAMFAAAAAA",
         "accounts": [
             ("00000000000000000004", "checking", "1000.00"),
         ],
@@ -56,7 +56,7 @@ EMPLOYEES = [
         "email": "sarah.khelifi@example.com",
         "job_role": "customer_service",
         "department": "Retail",
-        "totp": "LABSARAHCSAAAAAAA",
+        "totp": "LABSARAHCSAAAAAA",
     },
     {
         "full_name": "Karim Bensalem",
@@ -70,7 +70,7 @@ EMPLOYEES = [
         "email": "nora.cherif@example.com",
         "job_role": "manager",
         "department": "Branch",
-        "totp": "LABNORAMGRAAAAAAA",
+        "totp": "LABNORAMGRAAAAAA",
     },
     {
         "full_name": "Adam Ouali",

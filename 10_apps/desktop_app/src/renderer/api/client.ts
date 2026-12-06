@@ -154,7 +154,15 @@ async function apiFetch<T>(
   }
 
   if (!response.ok) {
+    const firstValidationMsg =
+      body &&
+      Array.isArray(body.errors) &&
+      body.errors[0] &&
+      typeof (body.errors[0] as { msg?: unknown }).msg === 'string'
+        ? (body.errors[0] as { msg: string }).msg
+        : null;
     const message =
+      firstValidationMsg ||
       (body && typeof body.detail === 'string' && body.detail) ||
       (body && typeof body.error === 'string' && body.error) ||
       `Request failed (${response.status})`;
