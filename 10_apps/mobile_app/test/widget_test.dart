@@ -70,6 +70,13 @@ class _FakeAuthRepo implements AuthRepository {
   }
 
   @override
+  Future<void> register({
+    required String fullName,
+    required String email,
+    required String password,
+  }) async {}
+
+  @override
   Future<CustomerProfile> profile() async {
     return CustomerProfile(
       customerId: 1,

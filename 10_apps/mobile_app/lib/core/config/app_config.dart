@@ -21,18 +21,14 @@ class AppConfig {
   bool get pinningActive => certificatePins.isNotEmpty;
 
   factory AppConfig.fromEnvironment() {
-    // Default points to Android Emulator host loopback (10.0.2.2:5002/api).
-    // For Web/Windows lab testing pass:
-    // --dart-define=API_BASE_URL=http://127.0.0.1:5002/api
     return AppConfig.parse(
       baseUrl: const String.fromEnvironment(
         'API_BASE_URL',
-        defaultValue: 'http://10.0.2.2:5002/api',
+        defaultValue: 'https://127.0.0.1:8000',
       ),
       pinList: const String.fromEnvironment('CERT_PIN_SHA256'),
       allowCleartextLoopback: const bool.fromEnvironment(
         'ALLOW_CLEARTEXT_LOOPBACK',
-        defaultValue: true,
       ),
     );
   }

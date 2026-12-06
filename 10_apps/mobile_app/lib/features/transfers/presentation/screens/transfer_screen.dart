@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/account_mask.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/error_view.dart';
@@ -34,6 +35,41 @@ class TransferScreen extends ConsumerWidget {
           );
           break;
         }
+      }
+    });
+    ref.listen<TransferState>(transferControllerProvider, (previous, next) {
+      if (previous?.phase == next.phase) {
+        return;
+      }
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      if (messenger == null) {
+        return;
+      }
+      if (next.phase == TransferPhase.success && next.result != null) {
+        final result = next.result!;
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                result.replayed
+                    ? 'Transfer already completed (${formatMoney(result.amount, result.currency)}).'
+                    : 'Transfer completed: ${formatMoney(result.amount, result.currency)} sent.',
+              ),
+              backgroundColor: AppTheme.green,
+            ),
+          );
+      } else if ((next.phase == TransferPhase.rejected ||
+              next.phase == TransferPhase.uncertain) &&
+          next.message != null) {
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(next.message!),
+              backgroundColor: AppTheme.danger,
+            ),
+          );
       }
     });
     return Scaffold(

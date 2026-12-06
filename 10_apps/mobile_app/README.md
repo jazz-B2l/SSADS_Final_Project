@@ -22,7 +22,8 @@ The codebase follows **MVVM + Riverpod + Dio + GoRouter + `flutter_secure_storag
 Configured in `lib/core/router/app_router.dart` with authentication-aware redirects (`lib/core/router/redirect.dart`):
 
 - `/boot` – Initial session restoration
-- `/login` – Customer login (email, password with visibility toggle, optional 6-digit TOTP)
+- `/login` – Customer login (email, password with visibility toggle, optional 6-digit TOTP) and link to `/signup`
+- `/signup` – Customer registration (`SignUpScreen` -> `POST /api/v1/auth/register`)
 - `/home` – Customer dashboard (welcome, multi-currency totals, quick transfer, accounts, recent transactions)
 - `/accounts` & `/accounts/:id` – Masked account list & account details
 - `/transactions` & `/transactions/:id` – Paginated transaction history with type filter & detail view
@@ -69,24 +70,24 @@ flutter run \
     openssl x509 -in server.crt -outform DER | sha256sum
     ```
   - **Pin rotation**: Supply both the current and next leaf certificate SHA-256 digests as a comma-separated list in `CERT_PIN_SHA256` before rotating the server certificate, then remove the old pin once clients have updated.
-  - **Current status**: Certificate pinning logic is implemented and unit-tested against synthetic DER bytes (`test/core/security_and_config_test.dart`). End-to-end pinning against the live FastAPI server remains to be tested once the backend TLS certificate and mounted routers are deployed.
+  - **Current status**: Certificate pinning logic is implemented and unit-tested against synthetic DER bytes (`test/core/security_and_config_test.dart`). End-to-end pinning against the live FastAPI TLS server remains to be tested once a TLS certificate is provisioned.
 - **Transfer Idempotency**: `TransferController` generates one UUID v4 idempotency key per logical transfer, persists it in `flutter_secure_storage` (`SecurePendingTransferStore`), and reuses the exact same key when retrying after timeouts or connection errors.
 
 ---
 
 ## Backend Endpoints
 
-Centralized in `lib/core/network/api_endpoints.dart`:
+Centralized in `lib/core/network/api_endpoints.dart` (mounted by `10_apps/backend_api/app/main.py` on port `8000`):
 
+- `POST /api/v1/auth/register`
 - `POST /api/v1/auth/customer/login`
 - `POST /api/v1/auth/refresh`
+- `POST /api/v1/auth/logout`
 - `GET /api/v1/customer/profile`
 - `GET /api/v1/customer/accounts`
 - `GET /api/v1/customer/accounts/{accountId}`
 - `GET /api/v1/customer/transactions`
 - `POST /api/v1/customer/transfers`
-
-> **Note:** The backend schemas and services exist in `backend/app/schemas/` and `backend/app/services/banking_service.py`, while the FastAPI router files mounting these paths are not yet present in `backend/app/api/`.
 
 ---
 

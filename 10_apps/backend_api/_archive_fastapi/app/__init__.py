@@ -1,1 +1,0 @@
-"""SSADS secure banking API."""

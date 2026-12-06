@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/primary_button.dart';
 import '../viewmodels/login_controller.dart';
+import 'sign_up_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -133,6 +135,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           totpCode: _totp.text,
                         );
                       },
+                    ),
+                    const SizedBox(height: 12),
+                    TextButton(
+                      key: const Key('login_create_account'),
+                      onPressed: login.submitting
+                          ? null
+                          : () {
+                              final router = GoRouter.maybeOf(context);
+                              if (router != null) {
+                                router.go('/signup');
+                              } else {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const SignUpScreen(),
+                                  ),
+                                );
+                              }
+                            },
+                      child: const Text('Create Account'),
                     ),
                   ],
                 ),

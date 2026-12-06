@@ -195,7 +195,9 @@ void main() {
       expect(resolveRedirect(access: SessionAccess.loading, location: '/boot'), isNull);
       expect(resolveRedirect(access: SessionAccess.signedOut, location: '/home'), '/login');
       expect(resolveRedirect(access: SessionAccess.signedOut, location: '/login'), isNull);
+      expect(resolveRedirect(access: SessionAccess.signedOut, location: '/signup'), isNull);
       expect(resolveRedirect(access: SessionAccess.signedIn, location: '/login'), '/home');
+      expect(resolveRedirect(access: SessionAccess.signedIn, location: '/signup'), '/home');
       expect(resolveRedirect(access: SessionAccess.signedIn, location: '/boot'), '/home');
       expect(resolveRedirect(access: SessionAccess.signedIn, location: '/accounts'), isNull);
     });

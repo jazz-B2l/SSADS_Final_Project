@@ -222,6 +222,7 @@ export interface RegisterRequest {
   password: string;
   full_name: string;
   role: 'customer' | 'staff';
+  job_role?: JobRole;
 }
 
 export interface RegisterResponse {
@@ -230,6 +231,9 @@ export interface RegisterResponse {
   actor_id: number;
   email: string;
   role: string;
+  account_number?: string | null;
+  totp_secret?: string | null;
+  totp_uri?: string | null;
 }
 
 export interface UpdateAccountStatusRequest {

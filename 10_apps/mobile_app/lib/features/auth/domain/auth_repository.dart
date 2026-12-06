@@ -8,5 +8,11 @@ abstract interface class AuthRepository {
     String? totpCode,
   });
 
+  Future<void> register({
+    required String fullName,
+    required String email,
+    required String password,
+  });
+
   Future<CustomerProfile> profile();
 }

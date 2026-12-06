@@ -158,7 +158,7 @@ export function NewTransactionPage() {
           Secure Account Transfer
         </h1>
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          Execute an atomic, idempotent transfer via POST /api/transfer (bank.secure_transfer).
+          Execute an atomic, idempotent transfer via POST /api/v1/staff/transfers (bank.staff_transfer_funds).
         </p>
       </div>
 

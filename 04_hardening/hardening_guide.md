@@ -1,6 +1,6 @@
 # SSADS Phase 4: PostgreSQL 16 & Windows OS Hardening Guide
 
-This guide provides the exact configuration directives for hardening **PostgreSQL 16** on **Windows** (`C:\Program Files\PostgreSQL\16\data\`) and securing the underlying Windows host for the `bank_secure` database.
+This guide provides the exact configuration directives for hardening **PostgreSQL 16** on **Windows** (`C:\Program Files\PostgreSQL\16\data\`) and securing the underlying Windows host for the `ssads_secure` database.
 
 ---
 
@@ -56,7 +56,7 @@ pgaudit.log_parameter = on
 pgaudit.log_relation = on
 ```
 
-> **Note:** After modifying `shared_preload_libraries` and restarting the PostgreSQL 16 service, enable the extension inside `bank_secure`:
+> **Note:** After modifying `shared_preload_libraries` and restarting the PostgreSQL 16 service, enable the extension inside `ssads_secure`:
 > ```sql
 > CREATE EXTENSION IF NOT EXISTS pgaudit;
 > ```
@@ -92,10 +92,10 @@ hostnossl all           all             0.0.0.0/0               reject
 hostnossl all           all             ::/0                    reject
 
 # 2. Enforce TLS (hostssl) and SCRAM-SHA-256 on loopback for SSADS API & Admin
-hostssl bank_secure     postgres        127.0.0.1/32            scram-sha-256
-hostssl bank_secure     postgres        ::1/128                 scram-sha-256
-hostssl bank_secure     api_login       127.0.0.1/32            scram-sha-256
-hostssl bank_secure     api_login       ::1/128                 scram-sha-256
+hostssl ssads_secure    postgres        127.0.0.1/32            scram-sha-256
+hostssl ssads_secure    postgres        ::1/128                 scram-sha-256
+hostssl ssads_secure    api_login       127.0.0.1/32            scram-sha-256
+hostssl ssads_secure    api_login       ::1/128                 scram-sha-256
 hostssl all             all             127.0.0.1/32            scram-sha-256
 hostssl all             all             ::1/128                 scram-sha-256
 
@@ -116,10 +116,10 @@ Verify TLS enforcement (`psql` should succeed with `sslmode=require` and fail if
 
 ```powershell
 # Should be REJECTED by pg_hba.conf (hostnossl ... reject)
-psql "host=127.0.0.1 port=5432 dbname=bank_secure user=postgres sslmode=disable"
+psql "host=127.0.0.1 port=5432 dbname=ssads_secure user=postgres sslmode=disable"
 
 # Should SUCCEED over TLS and print SSL cipher details
-psql "host=127.0.0.1 port=5432 dbname=bank_secure user=postgres sslmode=require" -c "SELECT version(), ssl_is_used();"
+psql "host=127.0.0.1 port=5432 dbname=ssads_secure user=postgres sslmode=require" -c "SELECT version(), ssl_is_used();"
 ```
 
 ---

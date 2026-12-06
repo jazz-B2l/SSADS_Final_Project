@@ -1,10 +1,15 @@
 import 'package:dio/dio.dart';
 
+import '../../../features/auth/domain/models/auth_tokens.dart';
+import '../api_endpoints.dart';
+import '../json_parse.dart';
 import '../../security/session_signals.dart';
 import '../../security/token_storage.dart';
 
-/// Attaches the stored Bearer JWT to outgoing requests and clears secure
-/// storage + logs the user out immediately on HTTP 401 Unauthorized.
+/// Adds the bearer token and retries one request after a refresh.
+///
+/// A failed refresh clears the stored tokens and ends the session. The
+/// original request is not sent again after that.
 class AuthInterceptor extends QueuedInterceptor {
   AuthInterceptor({
     required this.dio,
@@ -38,10 +43,46 @@ class AuthInterceptor extends QueuedInterceptor {
   void onError(DioException err, ErrorInterceptorHandler handler) async {
     final unauthorized = err.response?.statusCode == 401;
     final skip = err.requestOptions.extra['skipAuth'] == true;
-    if (unauthorized && !skip) {
-      await _expire();
+    if (!unauthorized || skip) {
+      handler.next(err);
+      return;
     }
-    handler.next(err);
+    if (err.requestOptions.extra['retried'] == true) {
+      await _expire();
+      handler.next(err);
+      return;
+    }
+    final session = await storage.read();
+    final refresh = session?.refreshToken;
+    if (refresh == null || refresh.length < 20) {
+      await _expire();
+      handler.next(err);
+      return;
+    }
+    try {
+      final response = await refreshDio.post<Object>(
+        ApiEndpoints.refresh,
+        data: {'refresh_token': refresh},
+      );
+      final tokens = AuthTokens.fromJson(asJsonMap(response.data));
+      if (tokens.actorType != 'customer' || tokens.accessToken.isEmpty) {
+        throw const FormatException('Unexpected refresh response.');
+      }
+      await storage.write(
+        StoredSession(
+          accessToken: tokens.accessToken,
+          refreshToken: tokens.refreshToken ?? refresh,
+        ),
+      );
+      final request = err.requestOptions;
+      request.extra['retried'] = true;
+      request.headers['Authorization'] = 'Bearer ${tokens.accessToken}';
+      final replay = await dio.fetch<Object>(request);
+      handler.resolve(replay);
+    } catch (_) {
+      await _expire();
+      handler.next(err);
+    }
   }
 
   Future<void> _expire() async {

@@ -4,14 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../../core/constants/storage_keys.dart';
-import '../../../core/errors/api_exception.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/dio_provider.dart';
 import '../../../core/network/json_parse.dart';
-import '../../../core/security/secure_token_storage.dart';
-import '../../../core/security/session_signals.dart';
-import '../../../core/security/token_storage.dart';
 import '../../../core/utils/money.dart';
 import '../../accounts/domain/models/bank_account.dart';
 import '../../transactions/domain/models/bank_transaction.dart';
@@ -38,65 +34,24 @@ abstract interface class BankingRepository {
 }
 
 class BankingRepositoryImpl implements BankingRepository {
-  BankingRepositoryImpl(
-    this._client, [
-    TokenStorage? tokenStorage,
-    PendingTransferStore? pendingStore,
-    SessionSignals? sessionSignals,
-  ])  : _tokenStorage = tokenStorage ?? SecureTokenStorage(),
-        _pendingStore = pendingStore ?? SecurePendingTransferStore(),
-        _sessionSignals = sessionSignals;
+  BankingRepositoryImpl(this._client);
 
   final ApiClient _client;
-  final TokenStorage _tokenStorage;
-  final PendingTransferStore _pendingStore;
-  final SessionSignals? _sessionSignals;
 
-  Future<T> _guarded<T>(Future<T> Function() action) async {
+  @override
+  Future<List<BankAccount>> fetchAccounts() async {
+    final data = await _client.get(ApiEndpoints.accounts);
+    return _accounts(data);
+  }
+
+  @override
+  Future<BankAccount> fetchAccount(int accountId) async {
+    final data = await _client.get(ApiEndpoints.account(accountId));
     try {
-      return await action();
-    } on ApiException catch (error) {
-      if (error.kind == ApiFailureKind.unauthorized) {
-        await _tokenStorage.clear();
-        await _pendingStore.clear();
-        _sessionSignals?.notifyExpired();
-      }
-      rethrow;
+      return BankAccount.fromJson(asJsonMap(data));
+    } on FormatException {
+      throw unexpectedResponse();
     }
-  }
-
-  /// Alias for callers expecting `getAccounts()`.
-  Future<List<BankAccount>> getAccounts() => fetchAccounts();
-
-  @override
-  Future<List<BankAccount>> fetchAccounts() {
-    return _guarded(() async {
-      // AuthInterceptor injects `Authorization: Bearer <token>` from FlutterSecureStorage.
-      final data = await _client.get(ApiEndpoints.accounts);
-      return _accounts(data);
-    });
-  }
-
-  @override
-  Future<BankAccount> fetchAccount(int accountId) {
-    return _guarded(() async {
-      final list = await fetchAccounts();
-      for (final account in list) {
-        if (account.accountId == accountId) {
-          return account;
-        }
-      }
-      final data = await _client.get(ApiEndpoints.account(accountId));
-      try {
-        final map = asJsonMap(data);
-        final nested = map['account'];
-        return BankAccount.fromJson(
-          nested is Map ? asJsonMap(nested) : map,
-        );
-      } on FormatException {
-        throw unexpectedResponse();
-      }
-    });
   }
 
   @override
@@ -105,29 +60,26 @@ class BankingRepositoryImpl implements BankingRepository {
     String? txType,
     required int limit,
     required int offset,
-  }) {
-    return _guarded(() async {
-      final data = await _client.get(
-        ApiEndpoints.transactions,
-        query: {
-          'limit': limit,
-          'offset': offset,
-          if (accountId != null) 'account_id': accountId,
-          if (txType != null) 'tx_type': txType,
-        },
-      );
-      final rawList = data is Map ? data['transactions'] : data;
-      if (rawList is! List) {
-        throw unexpectedResponse();
-      }
-      try {
-        return [
-          for (final item in rawList) BankTransaction.fromJson(asJsonMap(item)),
-        ];
-      } on FormatException {
-        throw unexpectedResponse();
-      }
-    });
+  }) async {
+    final data = await _client.get(
+      ApiEndpoints.transactions,
+      query: {
+        'limit': limit,
+        'offset': offset,
+        if (accountId != null) 'account_id': accountId,
+        if (txType != null) 'tx_type': txType,
+      },
+    );
+    if (data is! List) {
+      throw unexpectedResponse();
+    }
+    try {
+      return [
+        for (final item in data) BankTransaction.fromJson(asJsonMap(item)),
+      ];
+    } on FormatException {
+      throw unexpectedResponse();
+    }
   }
 
   @override
@@ -136,34 +88,26 @@ class BankingRepositoryImpl implements BankingRepository {
     required String destinationAccountNumber,
     required String amount,
     required String idempotencyKey,
-  }) {
-    return _guarded(() async {
-      final numericAmount = double.tryParse(amount.trim());
-      final data = await _client.post(ApiEndpoints.transfers, {
-        'from_account': sourceAccountNumber.trim(),
-        'to_account': destinationAccountNumber.trim(),
-        'amount': numericAmount ?? amount.trim(),
-        'idempotency_key': idempotencyKey,
-      });
-      try {
-        return TransferResult.fromJson(
-          asJsonMap(data),
-          fallbackSourceAccount: sourceAccountNumber.trim(),
-          fallbackDestinationAccount: destinationAccountNumber.trim(),
-        );
-      } on FormatException {
-        throw unexpectedResponse();
-      }
+  }) async {
+    final data = await _client.post(ApiEndpoints.transfers, {
+      'source_account_number': sourceAccountNumber,
+      'destination_account_number': destinationAccountNumber,
+      'amount': amount,
+      'idempotency_key': idempotencyKey,
     });
+    try {
+      return TransferResult.fromJson(asJsonMap(data));
+    } on FormatException {
+      throw unexpectedResponse();
+    }
   }
 
   List<BankAccount> _accounts(Object? data) {
-    final rawList = data is Map ? data['accounts'] : data;
-    if (rawList is! List) {
+    if (data is! List) {
       throw unexpectedResponse();
     }
     try {
-      return [for (final item in rawList) BankAccount.fromJson(asJsonMap(item))];
+      return [for (final item in data) BankAccount.fromJson(asJsonMap(item))];
     } on FormatException {
       throw unexpectedResponse();
     }
@@ -171,12 +115,7 @@ class BankingRepositoryImpl implements BankingRepository {
 }
 
 final bankingRepositoryProvider = Provider<BankingRepository>((ref) {
-  return BankingRepositoryImpl(
-    ref.watch(apiClientProvider),
-    ref.watch(tokenStorageProvider),
-    ref.watch(pendingTransferStoreProvider),
-    ref.watch(sessionSignalsProvider),
-  );
+  return BankingRepositoryImpl(ref.watch(apiClientProvider));
 });
 
 class PendingTransfer {

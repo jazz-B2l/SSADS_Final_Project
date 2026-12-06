@@ -1,203 +1,128 @@
-# SSADS Final Defense Presentation (10 Slides)
+# SSADS — Secure Banking Database Infrastructure
+## M1 Cybersecurity Oral Defense Presentation
 
 ---
 
-## Slide 1: Title & Team Members
+## Slide 1: Project Title & Team Mission
+### Secure Banking Database Infrastructure (`ssads_secure`)
 
-# Secure Banking Database Infrastructure & Full-Stack Hardening (SSADS)
-**Master 1 Cybersecurity — Integrated Security Assessment & Defense**
-
-- **Repository Baseline:** `E:\study\SSADS_Final_Project` (`bank_secure` v3.1)
-- **Database Engine:** PostgreSQL 16 (`bank` + `audit` schemas)
-- **Backend & Monitoring:** Flask API (Port `5002`) · Auditor Dashboard (Port `5003`)
-- **Client Apps:** Electron Desktop App (wired to `127.0.0.1:5002/api`) · Flutter Mobile App
-- **Team Members:**
-  - `[Member 1 — Database Schema, RBAC & RLS]`
-  - `[Member 2 — Encryption, Backup & OS Hardening]`
-  - `[Member 3 — Flask API, SQLi Lab & Security Audit]`
-  - `[Member 4 — Desktop / Mobile Clients & Report]`
-- **Date:** December 6, 2026
-
-> **Speaker Notes:**
-> Welcome to our final defense for the SSADS cybersecurity project. We designed and hardened a multi-tier banking infrastructure anchored on PostgreSQL 16 (`bank_secure` v3.1), a Flask REST API on port 5002, a read-only Auditor Monitoring Dashboard on port 5003, and hardened Desktop and Mobile client applications.
+- **Objective:** Eliminate baseline critical flaws (superuser DB connections, plaintext PII, SQL injection, insider ledger tampering, weak auth) using full-stack defense-in-depth.
+- **Database Engine:** PostgreSQL 16 (`ssads_secure`, schemas `bank` + `audit`)
+- **Application Layer:** Async FastAPI REST API (`port 8000`) + Read-Only Auditor Dashboard (`port 5003`)
+- **Clients:** Flutter Mobile App (`10_apps/mobile_app`) + Electron Desktop Platform (`10_apps/desktop_app`)
+- **Policy:** Synthetic lab dataset only (`scripts/seed_demo.py`, `scripts/synthetic_identities.py`)
 
 ---
 
-## Slide 2: System Architecture (DB → API → Apps)
+## Slide 2: End-to-End Architecture
 
-- **Presentation Layer (`10_apps/`):**
-  - **Electron Desktop Platform (`desktop_app/`):** Sandboxed React/TS staff UI wired directly to `http://127.0.0.1:5002/api` with in-memory JWT storage (`0` bytes in `localStorage`).
-  - **Flutter Mobile App (`mobile_app/`):** Customer self-service UI using `FlutterSecureStorage`, HTTPS validation, and leaf-cert SHA-256 pinning.
-- **Application & Monitoring Layer (`10_apps/backend_api/`):**
-  - **Flask API (`backend_api.py`, Port `5002`):** Parameterized `psycopg2` queries, `SET ROLE` per request, HS256 JWT auth, rate limiting, and strict CORS.
-  - **Auditor Dashboard (`dashboard.py`, Port `5003`):** Dedicated `auditor_role` monitoring UI showing live hash-chain status and failed logins.
-- **Data Layer (`PostgreSQL 16 — bank_secure`):**
-  - `bank` schema (8 tables) + `audit` schema (2 tables) + `audit.ledger_anchors` for Merkle-root blockchain commitments.
-
-```text
-[Electron Desktop] ──HTTP + Bearer JWT──┐
-[Flutter Mobile]  ──────────────────────┼─► [Flask API :5002] ──SET ROLE──► [PostgreSQL 16: bank_secure]
-                                                                                     ▲
-                                            [Auditor Dashboard :5003] ──auditor_role─┘
+```mermaid
+flowchart LR
+    Mobile["Flutter Mobile App<br/>(Customer)"] -->|HTTPS / Bearer JWT| API["FastAPI Backend (:8000)<br/>Argon2id + PyOTP + HS256 JWT"]
+    Desktop["Electron Desktop App<br/>(Staff / Auditor)"] -->|In-Memory JWT + CSP| API
+    Monitor["Auditor Dashboard (:5003)"] -->|SET LOCAL ROLE auditor_role| DB[("PostgreSQL 16<br/>ssads_secure")]
+    API -->|"api_login (NOINHERIT)<br/>SET LOCAL ROLE + set_config(..., true)"| DB
+    DB -->|"Merkle Root Only"| Blockchain["Private Blockchain Anchor"]
 ```
 
-> **Speaker Notes:**
-> All business logic flows through the Flask REST API on port 5002, which switches database roles per request before touching `bank_secure`. Meanwhile, the Auditor Dashboard on port 5003 connects strictly with read-only `auditor_role` permissions to inspect failed login telemetry and verify ledger integrity.
+- **Strict Separation:** Clients never talk directly to PostgreSQL; every API connection uses `api_login` (`NOINHERIT`, zero direct table grants).
 
 ---
 
-## Slide 3: RBAC & Least Privilege (`SET ROLE`)
+## Slide 3: Least Privilege, RBAC & Row-Level Security (VULN-01)
 
-- **Default Deny (`03_rbac.sql`):** `REVOKE ALL ON SCHEMA bank, audit FROM PUBLIC;`
-- **Single-Purpose `NOLOGIN` Roles:**
-  - `api_auth` → login checks (`customer_credentials`, `employee_credentials`, `login_events` insert) only.
-  - `api_customer` → RLS-scoped `SELECT` on `customers`, `accounts`, `transactions`.
-  - `api_staff` → `customers`, `accounts`, `transactions`, `login_events` + `EXECUTE` on `bank.secure_transfer()`; **zero access to `customer_pii`**.
-  - `auditor_role` → read-only on `audit.audit_logs`, `audit.ledger_anchors`, `bank.login_events`, and `verify_tx_chain()`.
-- **Per-Request Role Switching (`10_apps/backend_api/backend_api.py`):**
-
-```python
-ALLOWED_DB_ROLES = frozenset({"api_auth", "api_staff", "api_customer", "auditor_role"})
-
-with conn.cursor() as cur:
-    cur.execute(f"SET ROLE {role};")  # Validated strictly against ALLOWED_DB_ROLES
-    if actor_type in ("customer", "employee", "system"):
-        cur.execute("SELECT set_config('app.actor_type', %s, true);", (actor_type,))
-    if actor_id is not None:
-        cur.execute("SELECT set_config('app.actor_id', %s, true);", (str(actor_id),))
-```
-
-> **Speaker Notes:**
-> Every database operation in `backend_api.py` opens a scoped session and executes an allowlist-validated `SET ROLE` before running SQL. Authentication uses `api_auth`, transfers and searches use `api_staff`, and integrity verification uses `auditor_role`—and our `09_assessment/final_db_audit.sql` proves neither `api_customer` nor `api_staff` can read `bank.customer_pii`.
+- **Role Architecture ([03_rbac.sql](file:///E:/study/SSADS_Final_Project/03_rbac/03_rbac.sql), [04_rls.sql](file:///E:/study/SSADS_Final_Project/03_rbac/04_rls.sql)):**
+  - `api_login`: Login connection pool role (`NOINHERIT`, `NOBYPASSRLS`, `CONNECTION LIMIT 30`) — holds zero table privileges.
+  - `api_auth` (`NOLOGIN`): Execute-only on `auth_lookup_*`, `auth_register_*`, and `auth_record_login`.
+  - `api_customer` (`NOLOGIN`): `SELECT` on `customers` / `accounts` / `transactions` filtered by RLS (`customer_id = bank.current_customer_id()`) + `transfer_funds()`.
+  - `api_staff` (`NOLOGIN`): Direct `*_staff` table policies dropped; employees call masked `SECURITY DEFINER` routines only (`staff_*`).
+  - `auditor_role` (`NOLOGIN`): Read-only access to `login_events`, `audit_logs`, `access_events`, `ledger_anchors`, and verification functions.
+  - `dba_role` & `anchor_service`: Deliberately **not** granted to `api_login`.
+- **Transaction Safety:** `SET LOCAL ROLE` and `set_config(..., true)` automatically reset when every pooled transaction ends.
 
 ---
 
-## Slide 4: Row-Level Security (RLS) — Customer Isolation
+## Slide 4: Cryptography, Credentials & PII Isolation (VULN-02)
 
-- **Enforced Inside PostgreSQL (`01_schema_v3_1.sql`):**
-  - `customers_self`: `customer_id = bank.current_customer_id()`
-  - `accounts_self`: `customer_id = bank.current_customer_id()`
-  - `tx_self`: `account_id IN (SELECT account_id FROM bank.accounts WHERE customer_id = bank.current_customer_id())`
-- **Verification (`03_rbac/04_test_access.sql`):**
-
-```sql
--- TEST 1: Impersonating Customer 1 (John Doe)
-SET ROLE api_customer;
-SET app.customer_id = '1';
-
-SELECT account_id, customer_id, account_number, balance FROM bank.accounts;  -- 2 own rows
-SELECT * FROM bank.accounts WHERE customer_id = 2;                           -- 0 rows (blocked!)
-
--- TEST 2 & 3: Least Privilege on PII
-SELECT * FROM bank.customer_pii;  -- ERROR: permission denied for table customer_pii
-```
-
-> **Speaker Notes:**
-> Even if an API endpoint had a missing `WHERE` clause, Row-Level Security guarantees Customer 1 can only ever read Customer 1's rows. Querying Customer 2's ID explicitly returns zero rows, and any attempt by either `api_customer` or `api_staff` to select from `bank.customer_pii` is blocked with `permission denied`.
+- **Argon2id + TOTP MFA ([security.py](file:///E:/study/SSADS_Final_Project/10_apps/backend_api/app/core/security.py)):**
+  - Passwords hashed with OWASP-profile Argon2id (`19 MiB` memory, `time_cost=2`, `parallelism=1`).
+  - Constant-work dummy checks (`consume_dummy_check`) mitigate user-enumeration timing side-channels.
+  - Employee 2-step login (`/employee/login-challenge` -> `/employee/verify-mfa`) validates single-use 5-min challenge tokens + 6-digit `pyotp` TOTP codes (`valid_window=1`).
+- **Sealed PII (`bank.customer_pii` + [05_data_protection.sql](file:///E:/study/SSADS_Final_Project/05_data_protection/05_data_protection.sql)):**
+  - `pgp_sym_encrypt` via `bank.seal_text()` + keyed SHA-256 lookup digests via `bank.hmac_text()`.
+  - Raw `pgcrypto` functions revoked from `PUBLIC`.
+  - Manager-only `/staff/customers/{id}/pii/reveal` requires a written reason, logged permanently in `audit.access_events`.
 
 ---
 
-## Slide 5: Encryption (`pgcrypto` / `bcrypt`) & Data Masking
+## Slide 5: FastAPI Security & Client Hardening (VULN-03, VULN-05, VULN-06, VULN-07)
 
-- **Data at Rest & PII Protection (`02_seed_data.sql`):**
-  - `bank.customer_pii`: `pgp_sym_encrypt(national_id, app.pii_key)` for confidentiality + `hmac(..., app.pii_key, 'sha256')` for duplicate checks.
-  - Passwords hashed via PostgreSQL `pgcrypto` **bcrypt** (`crypt(..., gen_salt('bf', 12))`) and verified via `public.crypt(%s, password_hash)`.
-  - Windows BitLocker AES-256 protects PostgreSQL `data/` files and `backup_bank.dump`.
-- **Transport & OS Hardening (`hardening_guide.md`):**
-  - `pg_hba.conf` rejects non-SSL (`hostnossl ... reject`) and enforces `TLSv1.2+` + `scram-sha-256`.
-- **Role-Based API Masking (`backend_api.py`):**
-  - `customer_service` receives masked names (`J***`), emails (`j***@example.com`), phones (`***7890`), masked account numbers (`****************0001`), and `null` balances (`data_tier: "masked"`).
-  - `teller` / `manager` receive unmasked `bank.customers` contact fields (`data_tier: "base"`) while `bank.customer_pii` stays completely inaccessible.
-
-> **Speaker Notes:**
-> Encryption and masking protect data at multiple levels: `customer_pii` is encrypted symmetrically with `pgcrypto` and indexed via keyed HMAC, user credentials use salted bcrypt cost 12, PostgreSQL enforces TLS 1.2+ via `pg_hba.conf`, and `backend_api.py` dynamically masks customer contact data and hides balances for `customer_service` staff.
+- **FastAPI Guards (`10_apps/backend_api`):**
+  - Parameterized SQLAlchemy Core (`:param`) queries everywhere + `ESCAPE '\'` inside `staff_search_customers`.
+  - Short-lived HS256 JWT (`15m` access / `8h` rotating refresh) with strict claims (`iss`, `aud`, `jti`, `nbf`, `exp`), `alg:none` rejection, and `/logout` JTI denylist.
+  - Sliding-window `RateLimitMiddleware` (`429 Retry-After`), Pydantic `ConfigDict(extra='forbid')` (`422` mass-assignment block), DBA self-registration rejection (`422`), strict CORS origin allowlist, and defensive response headers (`nosniff`, `DENY`, `no-store`).
+- **Client Hardening:**
+  - **Desktop (`10_apps/desktop_app`):** Strict CSP, `sandbox: true`, `contextIsolation: true`, in-memory JWT storage (`client.ts`).
+  - **Mobile (`10_apps/mobile_app`):** HTTPS default (`ALLOW_CLEARTEXT_LOOPBACK` only for lab loopback), leaf DER SHA-256 `CertificatePinning`, `FlutterSecureStorage`, queued refresh `AuthInterceptor`, UUID v4 idempotency persistence, and `SignUpScreen`.
 
 ---
 
-## Slide 6: SQL Injection Defense (Before & After)
+## Slide 6: PostgreSQL 16 & Windows OS Hardening (`04_hardening/`)
 
-- **BEFORE — Vulnerable Lab (`06_sqli_lab/vulnerable_app.py`, Port `5000`):**
-  - String concatenation + verbose error leakage:
-    ```python
-    query = "SELECT customer_id, first_name, last_name, email FROM bank.customers WHERE email = '" + email + "'"
-    cursor.execute(query)
-    # Probe: ' OR '1'='1 -> dumps all rows; syntax error leaks raw psycopg2 exception!
-    ```
-- **AFTER — Secure Lab (`secure_app.py`, Port `5001`) & Production Flask API (`backend_api.py`, Port `5002`):**
-  - Strict input validation (`EMAIL_PATTERN`, `Decimal` scale, `uuid.UUID`).
-  - Parameterized `%s` queries (`ILIKE %s ESCAPE '\\'` + `bank.secure_transfer(%s::bigint, ...)`).
-  - Generic HTTP JSON error handlers (`400`/`401`/`403`/`404`/`409`/`500`) + `html.escape()` & `debug=False` in `secure_app.py`.
-
-> **Speaker Notes:**
-> On port 5000, concatenating user input directly into SQL lets `' OR '1'='1` bypass email filtering and exposes raw PostgreSQL exceptions. On port 5001 and in our production Flask API on port 5002, every query uses `%s` bind parameters, LIKE wildcards are escaped, inputs are strictly validated, and all error responses are sanitized.
+- **Network & Transport Hardening (`postgresql.conf` & `pg_hba.conf`):**
+  - Loopback binding (`listen_addresses = 'localhost'`), TLS 1.2+ (`ssl = on`), `password_encryption = scram-sha-256`.
+  - `pg_hba.conf`: `hostnossl ... reject` followed by `hostssl ssads_secure api_login 127.0.0.1/32 scram-sha-256`.
+- **Host Controls:**
+  - **BitLocker FDE** on volumes holding PostgreSQL `data/` and binary backups (`backup_bank.dump`).
+  - **Windows Defender Firewall** blocking external ingress on TCP `5432`.
+  - **NTFS ACLs (`icacls`)** restricting `bin/`, `data/`, and `server.key` exclusively to `NT SERVICE\postgresql-x64-16`, `Administrators`, and `SYSTEM`.
 
 ---
 
-## Slide 7: Auditing & Secret Redaction
+## Slide 7: Multi-Layer Auditing & Tamper-Evident Ledger (VULN-04)
 
-- **Three-Layer Audit Architecture:**
-  1. **Native PostgreSQL & `pgAudit`:** `log_connections`, `log_disconnections`, `log_statement = 'all'`, `pgaudit.log = 'write, ddl, role, misc'`.
-  2. **Authentication Telemetry (`bank.login_events`):** Logs every success, `wrong_password`, `account_locked`, and `unknown_identity` with `channel` and `client_ip`.
-  3. **Trigger Audit Trail (`audit.log_change()`):** Captures `INSERT`/`UPDATE`/`DELETE` across all critical tables with `app.actor_type`, `app.actor_id`, and `session_user`.
-- **Automated Secret Redaction (`01_schema_v3_1.sql`):**
-  - Credential triggers pass `'password_hash,mfa_secret_enc'`; PII trigger passes `'national_id_enc,national_id_hash,address_enc,date_of_birth'`.
-  - `to_jsonb(NEW) - redact` strips sensitive fields **before** inserting into `audit.audit_logs` (verified by Test 4 in `04_test_access.sql`).
-
-> **Speaker Notes:**
-> Every sensitive DML change is automatically recorded in `audit.audit_logs` along with the real application actor and database user. Crucially, `audit.log_change()` strips password hashes, MFA secrets, and encrypted PII columns via JSONB subtraction so audit logs themselves never become a credential leak vector.
+- **Three Audit Layers:**
+  1. `postgresql.conf` connection/statement logs + `pgAudit` (`write, ddl, role, misc`).
+  2. Trigger-based `audit.audit_logs` (`audit.log_change()`) recording `actor_type`, `actor_id`, and `client_ip` with password/MFA/PII column redaction.
+  3. Immutable `audit.access_events` recording staff searches, views, account status changes, and manager PII reveals.
+- **Level 1 & Level 2 Ledger Integrity:**
+  - `bank.block_change()` triggers block `UPDATE`, `DELETE`, and `TRUNCATE` on `transactions`, `login_events`, `audit_logs`, and `ledger_anchors`.
+  - `bank.chain_tx_row()` computes per-account SHA-256 `row_hash` under `pg_advisory_xact_lock` (locked in ascending `account_id` order inside `transfer_funds` / `staff_transfer_funds`).
+  - Malicious DBA simulation ([05_tamper_test.sql](file:///E:/study/SSADS_Final_Project/08_integrity/05_tamper_test.sql)): disabling `trg_tx_immutable` bypasses audit logs, yet `audit.verify_tx_chain()` immediately flags corrupted rows and broken links; `audit.compute_merkle_root()` commits batch roots off-database.
 
 ---
 
-## Slide 8: The Hash Chain Tamper Test (`verify_tx_chain`)
+## Slide 8: Live SQLi Lab & Integrated Verification Results
 
-- **Why Audit Triggers Alone Are Not Enough:** A rogue DBA can temporarily disable `trg_tx_immutable` and hide from `audit.audit_logs`!
-- **Level 1 Per-Account Hash Chain (`bank.chain_tx_row()`):**
-  - Acquires `pg_advisory_xact_lock` per account; computes `row_hash = sha256(prev_hash || row_fields)`.
-  - `bank.secure_transfer()` locks and inserts accounts in ascending `account_id` order to prevent deadlocks.
-- **Tamper Simulation (`08_integrity/05_tamper_test.sql`):**
-
-```sql
-ALTER TABLE bank.transactions DISABLE TRIGGER trg_tx_immutable;
-UPDATE bank.transactions SET amount = 100000.00 WHERE transaction_id = 1;
-ALTER TABLE bank.transactions ENABLE TRIGGER trg_tx_immutable;
-
-SELECT * FROM audit.verify_tx_chain();
--- Returns: (account_id=1, transaction_id=1, problem='row content does not match its hash')
-```
-
-- **Level 2 Merkle Anchoring (`audit.verify_root`):** Compares live batches against off-database roots in `audit.ledger_anchors`.
-
-> **Speaker Notes:**
-> In `05_tamper_test.sql`, we simulate a malicious DBA disabling the append-only trigger, inflating Transaction 1 from 100 to 100,000, and re-enabling the trigger. Even though `audit_logs` missed the update, `audit.verify_tx_chain()` immediately detects the SHA-256 hash mismatch on Transaction 1.
+- **SQLi Lab (`06_sqli_lab/` on isolated `ssads_baseline`):**
+  - `vulnerable_app.py` (`:5000`, `LAB_ACK` guarded) proves how string concatenation + raw errors expose tables.
+  - `secure_app.py` (`:5001`) proves `api_login` + `SET LOCAL ROLE api_staff` + parameterized `staff_search_customers` stops injection cleanly.
+- **Verified Automated Suites (Latest Observed Runs):**
+  - **FastAPI Contract & Unit Tests (`pytest -m "not integration"`):** **13 passed**, `1` PostgreSQL integration test deselected cleanly without DB credentials.
+  - **Security Pentest Suite ([run_pentest.py](file:///E:/study/SSADS_Final_Project/09_assessment/run_pentest.py) `--in-process`):** **8 / 8 scenarios SECURE** (No-JWT `401`, cross-actor `403`, DBA signup `422`, mass-assignment `422`, SQLi `leak=False`, strict CORS + security headers, JWT `alg:none` & logout revocation `401`, auth rate limit `429`).
+  - **Desktop App (`10_apps/desktop_app`):** Main & renderer `tsc` + Vite bundle succeeded; Vitest passed **5 test files / 23 tests**.
 
 ---
 
-## Slide 9: Live Auditor Dashboard Demo (Port `5003`) & Pentest Results
+## Slide 9: Deployment Commands & Pending Host Checks
 
-- **Auditor Monitoring Dashboard (`10_apps/backend_api/dashboard.py`, Port `5003`):**
-  - Connects strictly via `SET ROLE auditor_role;` (read-only).
-  - Runs `audit.verify_tx_chain()` on refresh: displays green **SECURE** badge (`0` broken rows) or red **TAMPERED** alert table listing altered `account_id`, `transaction_id`, and anomaly.
-  - Displays the latest 5 failed login attempts from `bank.login_events` (actor, channel, reason, IP).
-- **Port `5002` Security Verification (`python 09_assessment/run_pentest.py --in-process`):**
-  - Unauthorized `/api/customer_search` & `/api/ledger_status` (no JWT) → `401` (**SECURE**)
-  - Privilege Escalation (Customer JWT → `/api/ledger_status`) → `403` (**SECURE**)
-  - SQL Injection (`' OR '1'='1` on `/api/customer_search?query=`) → `200`, `0` rows, zero DB leaks (**SECURE**)
-  - Rate Limiting (20 rapid `/api/login` requests) → `429` at request #11 (**SECURE**)
-  - Strict CORS + `alg:none` JWT rejection + `/api/logout` JTI revocation → (**SECURE**)
+- **Database & Seed Bootstrap (requires local `postgres` superuser password in `.env`):**
+  ```powershell
+  .\10_apps\backend_api\.venv\Scripts\python.exe scripts\apply_schema.py
+  .\10_apps\backend_api\.venv\Scripts\python.exe scripts\seed_demo.py
+  psql -U postgres -d ssads_secure -f 09_assessment\final_db_audit.sql
+  ```
+- **Run Canonical Stack:**
+  ```powershell
+  # Terminal 1 — FastAPI Backend (:8000)
+  Push-Location 10_apps\backend_api
+  .\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000
+  Pop-Location
 
-> **Speaker Notes:**
-> On port 5003, our live Auditor Dashboard gives compliance teams immediate visibility into failed logins and cryptographic tamper detection under `auditor_role`. On port 5002, our Task 5 automated verification script confirms all six security checks—auth, RBAC, SQLi parameterization, rate limiting, CORS, and JWT hardening—report SECURE.
+  # Terminal 2 — Standalone Auditor Dashboard (:5003)
+  .\10_apps\backend_api\.venv\Scripts\python.exe 10_apps\backend_api\dashboard.py
 
----
-
-## Slide 10: Conclusion & Q&A
-
-- **Completed Security Controls:**
-  - **Database Layer (`bank_secure` v3.1):** Least-privilege `SET ROLE`, Row-Level Security, `pgcrypto` PII encryption, `bcrypt` credentials, `bank.secure_transfer()` idempotency & deadlock prevention, redacted triggers, Level 1/2 hash integrity, and verified `pg_dump -Fc` backup (`backup_bank.dump`).
-  - **Application & Client Layer:** Hardened Flask API (Port `5002`) with strict CORS, sliding-window rate limiting, and HS256/JTI controls; Auditor Dashboard (Port `5003`); Electron Desktop App wired directly to `http://127.0.0.1:5002/api` with in-memory JWT storage; Flutter mobile app with secure storage & TLS pinning.
-  - **Verification Artifacts:** `09_assessment/final_db_audit.sql`, `09_assessment/run_pentest.py` (`6/6 SECURE`), `report/Technical_Report.md`.
-
-### Thank You — Questions & Live Demo?
-
-> **Speaker Notes:**
-> To conclude, our layered security architecture ensures that neither external injection/brute-force attacks nor privileged insider modifications can go undetected. We have consolidated the entire codebase, rewired the Electron desktop platform onto the canonical Port 5002 Flask API, and verified every defense. Thank you—we welcome your questions.
+  # Terminal 3 — Electron Desktop App
+  npm --prefix 10_apps\desktop_app run dev
+  ```
+- **Host Pending Items (Explicit Scope):** Live DB SQL execution (`apply_schema.py`, `final_db_audit.sql`, `pytest -m integration`) pending local PostgreSQL credentials; Flutter CLI (`flutter analyze`, `flutter test`) pending an environment with Flutter SDK installed.

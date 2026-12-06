@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/utils/account_mask.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/empty_view.dart';
 import '../../../../core/widgets/error_view.dart';
@@ -137,7 +138,9 @@ class _AccountSummary extends StatelessWidget {
     return Card(
       child: ListTile(
         title: Text(titleLabel(account.accountType)),
-        subtitle: Text(titleLabel(account.status)),
+        subtitle: Text(
+          '${maskAccountNumber(account.accountNumber)} · ${titleLabel(account.status)}',
+        ),
         trailing: Text(formatMoney(account.balance, account.currency)),
         onTap: () => context.push('/accounts/${account.accountId}'),
       ),

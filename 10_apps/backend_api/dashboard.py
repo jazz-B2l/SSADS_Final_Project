@@ -1,7 +1,7 @@
-"""SSADS Phase 4: Auditor Monitoring Dashboard (Port 5003).
+"""SSADS Auditor Monitoring Dashboard (Port 5003).
 
-Connects to PostgreSQL 16 (`bank_secure`) using `psycopg2` and switches to
-`auditor_role` (`SET ROLE auditor_role;`) so all queries run strictly with
+Connects to PostgreSQL 16 (`ssads_secure`) using the restricted `api_login`
+role (`SET LOCAL ROLE auditor_role;`) so all queries run strictly with
 read-only auditor privileges.
 """
 
@@ -16,10 +16,10 @@ from flask import Flask, render_template_string
 import psycopg2
 
 DB_CONFIG: dict[str, str] = {
-    "dbname": os.environ.get("PGDATABASE", "bank_secure"),
-    "user": os.environ.get("PGUSER", "postgres"),
-    "password": os.environ.get("PGPASSWORD", "YOUR_POSTGRES_PASSWORD"),
-    "host": os.environ.get("PGHOST", "localhost"),
+    "dbname": os.environ.get("PGDATABASE", "ssads_secure"),
+    "user": os.environ.get("PGUSER", "api_login"),
+    "password": os.environ.get("API_DB_PASSWORD", os.environ.get("PGPASSWORD", "")),
+    "host": os.environ.get("PGHOST", "127.0.0.1"),
     "port": os.environ.get("PGPORT", "5432"),
     "sslmode": os.environ.get("PGSSLMODE", "prefer"),
 }
@@ -153,7 +153,7 @@ DASHBOARD_HTML = """<!doctype html>
         <h1>SSADS Auditor Monitoring Dashboard</h1>
         <div class="meta">
           Role: <span class="mono">auditor_role</span> &bull;
-          Database: <span class="mono">bank_secure</span> &bull;
+          Database: <span class="mono">{{ db_name }}</span> &bull;
           Checked at: <span class="mono">{{ checked_at }}</span>
         </div>
       </div>
@@ -253,11 +253,12 @@ def fetch_auditor_metrics() -> tuple[int, list[tuple[Any, ...]], list[tuple[Any,
     conn = psycopg2.connect(**DB_CONFIG)
     try:
         with conn.cursor() as cur:
-            cur.execute("SET ROLE auditor_role;")
+            cur.execute("SET LOCAL ROLE auditor_role;")
 
             # 1. Failed Login Attempts
             cur.execute(
-                "SELECT * FROM bank.login_events WHERE success = false "
+                "SELECT event_id, event_time, actor_type, actor_id, channel, success, reason, client_ip "
+                "FROM bank.login_events WHERE success = false "
                 "ORDER BY event_time DESC LIMIT 5;"
             )
             failed_logins = cur.fetchall()
@@ -299,6 +300,7 @@ def index() -> tuple[str, int]:
         checked_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
         html = render_template_string(
             DASHBOARD_HTML,
+            db_name=DB_CONFIG["dbname"],
             broken_count=broken_count,
             broken_rows=broken_rows,
             failed_logins=failed_logins,

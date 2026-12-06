@@ -1,16 +1,13 @@
 -- =====================================================================
 -- 09_assessment/final_db_audit.sql
--- Integrated Security Assessment (Task 5): Database Hardening Verification
--- Compatible with PostgreSQL 16 (bank_secure v3.1 & ssads_secure)
+-- Integrated Security Assessment: PostgreSQL 16 Database Hardening Audit
+-- Target Database: ssads_secure
 --
 -- HOW TO RUN:
---   psql -U postgres -d bank_secure -f 09_assessment/final_db_audit.sql
---   (or against ssads_secure: psql -U ssads_admin -d ssads_secure -f ...)
+--   psql -U postgres -d ssads_secure -f 09_assessment/final_db_audit.sql
 -- =====================================================================
 
 -- 1. ROLE & PRIVILEGE AUDIT (pg_roles)
--- Proves service/API roles cannot log in directly (NOLOGIN), have no
--- superuser privileges, and do not bypass RLS (except documented dba_role).
 SELECT
     rolname,
     rolsuper       AS is_superuser,
@@ -33,8 +30,7 @@ WHERE rolname IN (
 ORDER BY rolname;
 
 -- 2. ROLE MEMBERSHIP AUDIT (pg_auth_members)
--- Verifies which roles api_login can SET ROLE / SET LOCAL ROLE into,
--- and confirms dba_role / anchor_service are NOT granted to api_login.
+-- Confirms dba_role and anchor_service are NOT granted to api_login.
 SELECT
     r_parent.rolname AS parent_role,
     r_member.rolname AS member_role,
@@ -50,11 +46,10 @@ WHERE r_member.rolname IN ('api_login', 'postgres')
 ORDER BY r_member.rolname, r_parent.rolname;
 
 -- 3. ROW-LEVEL SECURITY (RLS) TABLE & POLICY AUDIT
--- Proves RLS is active on sensitive tables and lists every active policy.
 SELECT
-    n.nspname        AS schema_name,
-    c.relname        AS table_name,
-    c.relrowsecurity AS rls_enabled,
+    n.nspname             AS schema_name,
+    c.relname             AS table_name,
+    c.relrowsecurity      AS rls_enabled,
     c.relforcerowsecurity AS force_rls
 FROM pg_class c
 JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -75,9 +70,7 @@ FROM pg_policies
 WHERE schemaname IN ('bank', 'audit')
 ORDER BY schemaname, tablename, policyname;
 
--- 4. TABLE PRIVILEGE AUDIT (information_schema.table_privileges)
--- Proves PUBLIC has zero rights and api_customer / api_staff have NO
--- access to bank.customer_pii, credentials, or audit logs.
+-- 4. TABLE PRIVILEGE AUDIT (Zero PII / Credential / Audit Grants for API roles)
 SELECT
     grantee,
     table_schema,
@@ -92,7 +85,7 @@ WHERE table_schema IN ('bank', 'audit')
 GROUP BY grantee, table_schema, table_name
 ORDER BY grantee, table_schema, table_name;
 
--- Specifically flag any unexpected PII or credential grants (expected: 0 rows)
+-- Specifically flag unexpected PII / credential / audit direct table grants (expected: 0 rows)
 SELECT
     grantee,
     table_schema,
@@ -100,12 +93,11 @@ SELECT
     privilege_type
 FROM information_schema.table_privileges
 WHERE table_schema IN ('bank', 'audit')
-  AND table_name IN ('customer_pii', 'customer_credentials', 'employee_credentials')
-  AND grantee IN ('PUBLIC', 'api_login', 'api_customer', 'api_staff', 'auditor_role')
+  AND table_name IN ('customer_pii', 'customer_credentials', 'employee_credentials', 'access_events', 'audit_logs')
+  AND grantee IN ('PUBLIC', 'api_login', 'api_auth', 'api_customer', 'api_staff')
 ORDER BY table_name, grantee;
 
--- 5. FUNCTION / ROUTINE EXECUTION GRANTS (information_schema.routine_privileges)
--- Proves SECURITY DEFINER functions are locked down from PUBLIC.
+-- 5. SECURITY DEFINER FUNCTION EXECUTION GRANTS
 SELECT
     grantee,
     routine_schema,
@@ -120,8 +112,6 @@ WHERE routine_schema IN ('bank', 'audit')
 ORDER BY routine_schema, routine_name, grantee;
 
 -- 6. TRIGGER INTEGRITY AUDIT (pg_trigger)
--- Proves append-only immutability, audit logging, and hash-chain triggers
--- are enabled ('O' = origin enabled, NOT 'D' = disabled).
 SELECT
     n.nspname  AS schema_name,
     c.relname  AS table_name,
@@ -140,14 +130,15 @@ WHERE NOT t.tgisinternal
   AND n.nspname IN ('bank', 'audit')
 ORDER BY n.nspname, c.relname, t.tgname;
 
--- 7. RUNTIME LEAST-PRIVILEGE ENFORCEMENT CHECK (has_table_privilege)
--- Computes boolean proof without triggering an aborting SQL error:
--- api_customer_can_read_pii MUST be false; api_staff_can_read_pii MUST be false.
+-- 7. RUNTIME LEAST-PRIVILEGE PROOF (expected: all FALSE)
 SELECT
-    has_table_privilege('api_customer', 'bank.customer_pii', 'SELECT')         AS api_customer_can_read_pii,
-    has_table_privilege('api_customer', 'bank.customer_credentials', 'SELECT') AS api_customer_can_read_creds,
-    has_table_privilege('api_customer', 'audit.audit_logs', 'SELECT')          AS api_customer_can_read_audit,
-    has_table_privilege('api_staff', 'bank.customer_pii', 'SELECT')            AS api_staff_can_read_pii,
-    has_table_privilege('api_staff', 'bank.employee_credentials', 'SELECT')    AS api_staff_can_read_emp_creds,
-    has_table_privilege('auditor_role', 'bank.transactions', 'UPDATE')         AS auditor_can_update_tx,
-    has_table_privilege('auditor_role', 'audit.audit_logs', 'DELETE')          AS auditor_can_delete_audit;
+    has_table_privilege('api_login', 'bank.customers', 'SELECT')                AS api_login_can_read_customers,
+    has_table_privilege('api_auth', 'bank.customer_credentials', 'SELECT')      AS api_auth_can_read_creds_directly,
+    has_table_privilege('api_customer', 'bank.customer_pii', 'SELECT')          AS api_customer_can_read_pii,
+    has_table_privilege('api_customer', 'bank.customer_credentials', 'SELECT')  AS api_customer_can_read_creds,
+    has_table_privilege('api_customer', 'audit.audit_logs', 'SELECT')           AS api_customer_can_read_audit,
+    has_table_privilege('api_staff', 'bank.customer_pii', 'SELECT')             AS api_staff_can_read_pii,
+    has_table_privilege('api_staff', 'bank.employee_credentials', 'SELECT')     AS api_staff_can_read_emp_creds,
+    has_table_privilege('api_staff', 'bank.accounts', 'UPDATE')                 AS api_staff_can_update_accounts_directly,
+    has_table_privilege('auditor_role', 'bank.transactions', 'UPDATE')          AS auditor_can_update_tx,
+    has_table_privilege('auditor_role', 'audit.audit_logs', 'DELETE')           AS auditor_can_delete_audit;

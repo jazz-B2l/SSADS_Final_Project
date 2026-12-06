@@ -10,13 +10,14 @@ String? resolveRedirect({
 }) {
   final atBoot = location == '/boot';
   final atLogin = location == '/login';
+  final atSignUp = location == '/signup';
   switch (access) {
     case SessionAccess.loading:
       return atBoot ? null : '/boot';
     case SessionAccess.signedOut:
-      return atLogin ? null : '/login';
+      return (atLogin || atSignUp) ? null : '/login';
     case SessionAccess.signedIn:
-      if (atBoot || atLogin) {
+      if (atBoot || atLogin || atSignUp) {
         return '/home';
       }
       return null;

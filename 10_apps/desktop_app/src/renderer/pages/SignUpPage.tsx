@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Landmark, ShieldAlert, UserPlus } from 'lucide-react';
 import { z } from 'zod';
+import type { JobRole } from '../api/types';
 import { ApiError, bankApi } from '../api/client';
 import { EnvironmentBanner } from '../components/AppShell';
 import { en } from '../i18n/en';
@@ -14,6 +15,7 @@ const signUpSchema = z.object({
     .min(8, 'Password must be at least 8 characters.')
     .max(256, 'Password must be 256 characters or fewer.'),
   role: z.enum(['customer', 'staff']),
+  jobRole: z.enum(['teller', 'customer_service', 'manager', 'auditor']),
 });
 
 export function SignUpPage() {
@@ -23,6 +25,7 @@ export function SignUpPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<'customer' | 'staff'>('staff');
+  const [jobRole, setJobRole] = useState<JobRole>('teller');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -30,7 +33,7 @@ export function SignUpPage() {
     e.preventDefault();
     if (submitting) return;
 
-    const parsed = signUpSchema.safeParse({ fullName, email, password, role });
+    const parsed = signUpSchema.safeParse({ fullName, email, password, role, jobRole });
     if (!parsed.success) {
       setErrorMessage(parsed.error.issues[0]?.message ?? 'Please review your registration details.');
       return;
@@ -44,12 +47,14 @@ export function SignUpPage() {
         email: parsed.data.email,
         password: parsed.data.password,
         role: parsed.data.role,
+        job_role: parsed.data.role === 'staff' ? parsed.data.jobRole : undefined,
       });
       setPassword('');
+      const totpNote = res.totp_secret ? ` 2FA Secret: ${res.totp_secret}.` : '';
       navigate('/login', {
         replace: true,
         state: {
-          registeredMessage: `${res.message} (${res.email}). Sign in below.`,
+          registeredMessage: `${res.message} (${res.email}).${totpNote} Sign in below.`,
         },
       });
     } catch (err) {
@@ -77,7 +82,7 @@ export function SignUpPage() {
               {en.app.title}
             </h1>
             <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Create a new synthetic account in bank_secure
+              Create a new synthetic account in ssads_secure
             </p>
           </div>
 
@@ -171,10 +176,33 @@ export function SignUpPage() {
                   disabled={submitting}
                   className="mt-1.5 w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] disabled:opacity-50"
                 >
-                  <option value="staff">Staff (Teller)</option>
+                  <option value="staff">Staff</option>
                   <option value="customer">Customer</option>
                 </select>
               </div>
+
+              {role === 'staff' && (
+                <div>
+                  <label
+                    htmlFor="signup-job-role"
+                    className="block text-xs font-semibold text-[var(--text-secondary)]"
+                  >
+                    Staff Job Role
+                  </label>
+                  <select
+                    id="signup-job-role"
+                    value={jobRole}
+                    onChange={(e) => setJobRole(e.target.value as JobRole)}
+                    disabled={submitting}
+                    className="mt-1.5 w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] disabled:opacity-50"
+                  >
+                    <option value="teller">Teller</option>
+                    <option value="customer_service">Customer Service</option>
+                    <option value="manager">Manager</option>
+                    <option value="auditor">Auditor</option>
+                  </select>
+                </div>
+              )}
 
               <button
                 type="submit"
